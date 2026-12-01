@@ -231,7 +231,25 @@ class PlanSprijin extends Page
     {
         $this->authorizeSupportPlan();
 
-        $meal = $this->snackMealsQuery()->with('contributingCongregations')->findOrFail($mealId);
+        $this->loadSnackGroupForm($mealId);
+    }
+
+    public function updatedSnackGroupMealId(): void
+    {
+        $this->authorizeSupportPlan();
+
+        if ($this->snackGroupMealId === null) {
+            $this->closeSnackGroupForm();
+
+            return;
+        }
+
+        $this->loadSnackGroupForm($this->snackGroupMealId);
+    }
+
+    private function loadSnackGroupForm(int $mealId): void
+    {
+        $meal = $this->snackMealsQuery()->with('contributingCongregations', 'cookingCongregation')->findOrFail($mealId);
         $group = SnackReminderGroup::query()
             ->with('congregations')
             ->where('daily_meal_id', $meal->id)
@@ -340,6 +358,75 @@ class PlanSprijin extends Page
         Notification::make()->title('Grupul de gustări a fost salvat.')->success()->send();
     }
 
+    public function prepareSnackGroupsForWeek(): void
+    {
+        $this->authorizeSupportPlan();
+
+        if ($this->weekFilter === '' || $this->weekFilter === 'all') {
+            Notification::make()->title('Selectează o săptămână pentru a pregăti grupurile.')->warning()->send();
+
+            return;
+        }
+
+        $mealIds = $this->snackMealsQuery()->pluck('daily_meals.id');
+        $existingIds = SnackReminderGroup::query()
+            ->whereIn('daily_meal_id', $mealIds)
+            ->pluck('daily_meal_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+        $builder = app(SnackReminderMessageBuilder::class);
+        $created = 0;
+
+        $meals = $this->snackMealsQuery()
+            ->with(['contributingCongregations', 'cookingCongregation'])
+            ->orderBy('meal_date')
+            ->get();
+
+        foreach ($meals as $meal) {
+            if (in_array((int) $meal->id, $existingIds, true)) {
+                continue;
+            }
+
+            $congregationIds = $meal->contributingCongregationIds();
+
+            if ($congregationIds === [] && $meal->cookingCongregation !== null) {
+                $congregationIds = [(int) $meal->cookingCongregation_id];
+            }
+
+            if ($congregationIds === []) {
+                continue;
+            }
+
+            $defaults = $builder->defaultValues($meal);
+            $congregationNames = $this->congregationNamesForMeal($meal, $congregationIds);
+
+            $group = new SnackReminderGroup([
+                'daily_meal_id' => $meal->id,
+                'name' => (string) $defaults['name'],
+                'message' => $builder->build($meal, array_merge(
+                    $defaults,
+                    ['congregation_names' => $congregationNames],
+                )),
+                'volunteers_count' => $defaults['volunteers_count'] === '' ? null : (int) $defaults['volunteers_count'],
+                'delivery_time' => (string) $defaults['delivery_time'],
+                'location' => (string) $defaults['location'],
+                'sender_name' => (string) $defaults['sender_name'],
+                'sender_congregation' => (string) $defaults['sender_congregation'],
+                'created_by' => auth()->id(),
+            ]);
+            $group->save();
+            $group->syncCongregations($congregationIds);
+            $created++;
+        }
+
+        Notification::make()
+            ->title($created === 0
+                ? 'Toate zilele au deja grup salvat.'
+                : sprintf('Au fost pregătite %d grupuri pentru săptămâna aleasă.', $created))
+            ->success()
+            ->send();
+    }
+
     public function markSnackGroupSent(int $groupId, ?int $congregationId = null): void
     {
         $this->authorizeSupportPlan();
@@ -370,6 +457,24 @@ class PlanSprijin extends Page
         $this->snackGroupLocation = '';
         $this->snackGroupSenderName = '';
         $this->snackGroupSenderCongregation = '';
+    }
+
+    /**
+     * @param  list<int>  $congregationIds
+     */
+    private function congregationNamesForMeal(DailyMeal $meal, array $congregationIds): string
+    {
+        $names = $meal->contributingCongregations
+            ->filter(fn ($congregation): bool => in_array((int) $congregation->id, $congregationIds, true))
+            ->pluck('name')
+            ->implode(', ');
+
+        if ($names === '' && $meal->cookingCongregation !== null
+            && in_array((int) $meal->cookingCongregation_id, $congregationIds, true)) {
+            $names = $meal->cookingCongregation->name;
+        }
+
+        return $names;
     }
 
     private function selectedSnackCongregationNames(): string

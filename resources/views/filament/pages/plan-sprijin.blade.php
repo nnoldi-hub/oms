@@ -29,6 +29,34 @@
             </div>
         @endif
 
+        <section style="background:#fff;border:1px solid #d8e0dc;border-radius:8px;padding:16px;display:grid;gap:10px;">
+            <header style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #eef2f0;padding-bottom:10px;">
+                <div>
+                    <h2 style="font-size:14px;font-weight:800;margin:0;">Grupuri de gustări pe săptămâna aleasă</h2>
+                    <span style="color:#66756e;font-size:12px;">Câte un grup salvat pentru fiecare zi programată.</span>
+                </div>
+                @if ($weekFilter !== '' && $weekFilter !== 'all')
+                    <button type="button" wire:click="prepareSnackGroupsForWeek" style="background:#047857;border:1px solid #047857;border-radius:6px;cursor:pointer;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:5px 12px;">Pregătește grupuri pentru toate zilele</button>
+                @else
+                    <span style="color:#92400e;font-size:12px;">Selectează o săptămână pentru pregătirea în bloc.</span>
+                @endif
+            </header>
+
+            <div style="display:grid;gap:6px;">
+                @forelse ($this->plan['days'] as $dayOption)
+                    @php($dayGroup = $this->snackGroups->get($dayOption['meal']->id))
+                    <div wire:key="snack-overview-{{ $dayOption['meal']->id }}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#f8faf9;border:1px solid #e3eae6;border-radius:6px;padding:8px 10px;font-size:12px;">
+                        <span><strong>{{ $dayOption['date_label'] }}</strong> · {{ $dayGroup?->name ?? 'Fără grup salvat' }}</span>
+                        <button type="button" wire:click="openSnackGroupForm({{ $dayOption['meal']->id }})" style="background:#fff;border:1px solid #a7f3d0;border-radius:999px;cursor:pointer;color:#065f46;font-size:11px;font-weight:700;min-height:28px;padding:3px 9px;">
+                            {{ $dayGroup ? 'Editează ziua' : 'Creează ziua' }}
+                        </button>
+                    </div>
+                @empty
+                    <span style="color:#9aa69f;font-size:12px;">Nu există zile în filtrul ales.</span>
+                @endforelse
+            </div>
+        </section>
+
         @if ($showSnackGroupForm && $this->snackGroupMeal)
             <section class="oms-snack-form" style="background:#fff;border:1px solid #a7f3d0;border-radius:8px;padding:16px;display:grid;gap:12px;">
                 <header style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #eef2f0;padding-bottom:10px;">
@@ -38,6 +66,16 @@
                     </div>
                     <button type="button" wire:click="closeSnackGroupForm" style="background:#fff;border:1px solid #d8e0dc;border-radius:6px;cursor:pointer;font-size:12px;font-weight:700;min-height:34px;padding:4px 10px;">Închide</button>
                 </header>
+
+                <label style="display:grid;gap:4px;color:#66756e;font-size:12px;font-weight:700;max-width:360px;">
+                    Ziua pentru care este grupul
+                    <select wire:model.live="snackGroupMealId" style="border:1px solid #b9c8bf;border-radius:6px;min-height:38px;padding:6px 8px;font-size:13px;">
+                        @foreach ($this->plan['days'] as $dayOption)
+                            <option value="{{ $dayOption['meal']->id }}">{{ $dayOption['date_label'] }}</option>
+                        @endforeach
+                    </select>
+                    <span style="color:#9aa69f;font-weight:400;">Schimbarea zilei încarcă automat mesajul și congregațiile acelei zile.</span>
+                </label>
 
                 <div style="display:grid;gap:8px;">
                     <span style="color:#66756e;font-size:12px;font-weight:700;">Congregații programate în această zi</span>

@@ -371,6 +371,85 @@ class PlanSprijinTest extends TestCase
         $this->assertNotNull($pivot->notified_at);
     }
 
+    public function test_a_separate_snack_group_can_be_saved_for_each_day_of_the_week(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        ['week' => $week, 'meal' => $firstMeal, 'contributors' => $contributors] = $this->weekWithContributors();
+
+        $secondMeal = DailyMeal::factory()->for($week)->for($firstMeal->cookingCongregation)->create([
+            'meal_date' => '2026-12-15',
+        ]);
+        $secondMeal->syncContributingCongregations(
+            collect($contributors)->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+        );
+
+        $this->actingAs($admin);
+
+        Livewire::test(PlanSprijin::class)
+            ->set('weekFilter', (string) $week->id)
+            ->call('openSnackGroupForm', $firstMeal->id)
+            ->set('snackGroupName', 'Grup ziua 1')
+            ->call('saveSnackGroup')
+            ->assertHasNoErrors()
+            ->call('openSnackGroupForm', $secondMeal->id)
+            ->assertSet('snackGroupMealId', $secondMeal->id)
+            ->assertSet('snackGroupName', 'Grup gustări · mar 15.12.2026')
+            ->set('snackGroupName', 'Grup ziua 2')
+            ->call('saveSnackGroup')
+            ->assertHasNoErrors()
+            ->assertSee('Grup ziua 1')
+            ->assertSee('Grup ziua 2');
+
+        $this->assertSame(2, SnackReminderGroup::query()->count());
+        $this->assertDatabaseHas('snack_reminder_groups', [
+            'daily_meal_id' => $firstMeal->id,
+            'name' => 'Grup ziua 1',
+        ]);
+        $this->assertDatabaseHas('snack_reminder_groups', [
+            'daily_meal_id' => $secondMeal->id,
+            'name' => 'Grup ziua 2',
+        ]);
+    }
+
+    public function test_week_bulk_preparation_creates_one_group_per_day_and_day_selector_switches_groups(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        ['week' => $week, 'meal' => $firstMeal, 'contributors' => $contributors] = $this->weekWithContributors();
+
+        $secondMeal = DailyMeal::factory()->for($week)->for($firstMeal->cookingCongregation)->create([
+            'meal_date' => '2026-12-15',
+        ]);
+        $secondMeal->syncContributingCongregations(
+            collect($contributors)->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+        );
+
+        $this->actingAs($admin);
+
+        Livewire::test(PlanSprijin::class)
+            ->set('weekFilter', (string) $week->id)
+            ->call('openSnackGroupForm', $firstMeal->id)
+            ->set('snackGroupName', 'Grup editat manual')
+            ->call('saveSnackGroup')
+            ->assertHasNoErrors()
+            ->call('prepareSnackGroupsForWeek')
+            ->assertHasNoErrors()
+            ->assertSee('Grup editat manual')
+            ->assertSee('Grup gustări · mar 15.12.2026')
+            ->set('snackGroupMealId', $secondMeal->id)
+            ->assertSet('snackGroupName', 'Grup gustări · mar 15.12.2026')
+            ->assertSee('Pentru această zi sunt programate congregațiile: Congregatia Alpha, Congregatia Beta, Congregatia Gamma.');
+
+        $this->assertSame(2, SnackReminderGroup::query()->count());
+        $this->assertDatabaseHas('snack_reminder_groups', [
+            'daily_meal_id' => $firstMeal->id,
+            'name' => 'Grup editat manual',
+        ]);
+        $this->assertDatabaseHas('snack_reminder_groups', [
+            'daily_meal_id' => $secondMeal->id,
+            'name' => 'Grup gustări · mar 15.12.2026',
+        ]);
+    }
+
     /** @return array{week: Week, meal: DailyMeal, contributors: list<Congregation>} */
     private function weekWithContributors(): array
     {
