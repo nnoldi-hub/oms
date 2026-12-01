@@ -81,6 +81,29 @@ class DailyMessageBuilder
     }
 
     /**
+     * Raport scurt, usor de copiat in WhatsApp: zi, cine gateste, meniu principal.
+     *
+     * @param  Collection<int, DailyMeal>  $meals
+     */
+    public function simpleWeekMessage(Collection $meals, int $weekNumber, string $rangeLabel): string
+    {
+        $lines = ['Planul săptămânii '.$weekNumber.' ('.$rangeLabel.')'];
+
+        foreach ($meals->sortBy('meal_date') as $meal) {
+            $meal->loadMissing(['menu', 'cookingCongregation']);
+
+            $lines[] = sprintf(
+                '%s – Gătește: %s – Meniu: %s',
+                $meal->meal_date->translatedFormat('D, d.m.Y'),
+                $meal->cookingCongregation?->name ?? '—',
+                $meal->menu?->name ?? '— meniu neales —',
+            );
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
      * @param  Collection<int, DailyMeal>  $meals
      */
     public function weekMessage(Collection $meals, int $weekNumber, string $rangeLabel): string

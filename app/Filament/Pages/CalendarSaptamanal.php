@@ -2395,6 +2395,23 @@ class CalendarSaptamanal extends Page
         ];
     }
 
+    public function getSimpleWeekReportProperty(): string
+    {
+        $week = $this->selectedWeek;
+
+        if ($week === null) {
+            return '';
+        }
+
+        $meals = $week->dailyMeals()
+            ->with(['menu', 'cookingCongregation'])
+            ->orderBy('meal_date')
+            ->get();
+        $rangeLabel = $week->start_date->translatedFormat('j M').' - '.$week->start_date->copy()->addDays(4)->translatedFormat('j M');
+
+        return app(DailyMessageBuilder::class)->simpleWeekMessage($meals, $week->week_number, $rangeLabel);
+    }
+
     /**
      * @return Collection<int, Congregation>
      */

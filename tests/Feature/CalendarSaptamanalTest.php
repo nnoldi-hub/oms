@@ -724,6 +724,12 @@ class CalendarSaptamanalTest extends TestCase
         $this->assertStringContainsString('Pilaf', $messages['days'][$dailyMeal->id]);
         $this->assertStringContainsString('40', $messages['days'][$dailyMeal->id]);
         $this->assertStringContainsString('Planul saptamanii 7', $messages['week']);
+
+        $simpleReport = $component->instance()->simpleWeekReport;
+
+        $this->assertStringContainsString('Planul săptămânii 7', $simpleReport);
+        $this->assertStringContainsString('Gătește: Congregatia Sud', $simpleReport);
+        $this->assertStringContainsString('Meniu: Pilaf', $simpleReport);
     }
 
     public function test_a_person_with_allergies_requires_details(): void

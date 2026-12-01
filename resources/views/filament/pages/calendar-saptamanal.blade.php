@@ -167,6 +167,18 @@
                             x-data
                             x-on:click="navigator.clipboard.writeText(@js($this->whatsappMessages['week'] ?? '')); $wire.call('notifyMessageCopied')"
                         >Copiaza planul saptamanii</button>
+                        <button
+                            class="oms-calendar__report oms-calendar__report--secondary"
+                            type="button"
+                            x-data
+                            x-on:click="navigator.clipboard.writeText(@js($this->simpleWeekReport)); $wire.call('notifyMessageCopied')"
+                        >Copiază raportul simplu</button>
+                        <a
+                            class="oms-calendar__report oms-calendar__report--secondary"
+                            href="https://wa.me/?text={{ rawurlencode($this->simpleWeekReport) }}"
+                            target="_blank"
+                            rel="noopener"
+                        >WhatsApp raport simplu</a>
                     @endif
                     @if ($this->canDownloadPlanPdf)
                         <button class="oms-calendar__report oms-calendar__report--secondary" type="button" wire:click="openPlanPdf">Descarcă PDF planul săptămânii</button>
