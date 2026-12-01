@@ -12,6 +12,7 @@ use App\Models\DailyMeal;
 use App\Models\Donation;
 use App\Models\Ingredient;
 use App\Models\Menu;
+use App\Models\SnackReminderGroup;
 use App\Models\User;
 use App\Models\Week;
 use App\Support\CongregationRole;
@@ -321,6 +322,53 @@ class PlanSprijinTest extends TestCase
         $this->get(ProgramGeneral::getUrl(panel: 'admin'))->assertForbidden();
         $this->get(CongregationSupportResource::getUrl('index'))->assertForbidden();
         $this->get(DonationResource::getUrl('index'))->assertForbidden();
+    }
+
+    public function test_snack_reminder_group_is_saved_with_scheduled_congregations_and_editable_message(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        ['week' => $week, 'meal' => $meal, 'contributors' => $contributors] = $this->weekWithContributors();
+
+        $this->actingAs($admin);
+
+        Livewire::test(PlanSprijin::class)
+            ->set('weekFilter', (string) $week->id)
+            ->call('openSnackGroupForm', $meal->id)
+            ->assertSet('snackGroupCongregationIds', $meal->contributingCongregationIds())
+            ->assertSee('Congregatia Alpha, Congregatia Beta, Congregatia Gamma')
+            ->assertSee('14.12.2026')
+            ->assertSee('09:30')
+            ->assertSee('bld. 1 Decembrie 1918')
+            ->set('snackGroupName', 'Grup gustări 14.12')
+            ->set('snackGroupVolunteers', '35')
+            ->set('snackGroupMessage', "Mesaj editat pentru ziua de 14.12.2026.\nSărate și dulci până la 09:30.")
+            ->call('saveSnackGroup')
+            ->assertHasNoErrors();
+
+        $group = SnackReminderGroup::query()->where('daily_meal_id', $meal->id)->firstOrFail();
+
+        $this->assertSame('Grup gustări 14.12', $group->name);
+        $this->assertSame(35, $group->volunteers_count);
+        $this->assertSame($admin->id, $group->created_by);
+        $this->assertCount(3, $group->congregations);
+        $this->assertSame('Mesaj editat pentru ziua de 14.12.2026.'."\n".'Sărate și dulci până la 09:30.', $group->message);
+
+        Livewire::test(PlanSprijin::class)
+            ->set('weekFilter', (string) $week->id)
+            ->assertSee('Grup gustări 14.12')
+            ->assertSee('Sărate și dulci până la 09:30.')
+            ->assertSee('https://wa.me/0712000000?text=', false)
+            ->call('markSnackGroupSent', $group->id, $contributors[0]->id)
+            ->assertHasNoErrors();
+
+        $this->assertNotNull($group->fresh()->sent_at);
+
+        $pivot = DB::table('snack_reminder_group_congregation')
+            ->where('snack_reminder_group_id', $group->id)
+            ->where('congregation_id', $contributors[0]->id)
+            ->firstOrFail();
+
+        $this->assertNotNull($pivot->notified_at);
     }
 
     /** @return array{week: Week, meal: DailyMeal, contributors: list<Congregation>} */

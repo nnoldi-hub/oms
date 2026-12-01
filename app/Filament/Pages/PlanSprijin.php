@@ -5,14 +5,18 @@ namespace App\Filament\Pages;
 use App\Models\DailyMeal;
 use App\Models\Donation;
 use App\Models\Ingredient;
+use App\Models\SnackReminderGroup;
 use App\Models\Week;
 use App\Services\IngredientCoverageService;
+use App\Services\SnackReminderMessageBuilder;
 use App\Services\SupportPlanService;
 use App\Support\ContactStatus;
 use Carbon\CarbonImmutable;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class PlanSprijin extends Page
 {
@@ -53,6 +57,29 @@ class PlanSprijin extends Page
 
     public ?int $allocationMealId = null;
 
+    public bool $showSnackGroupForm = false;
+
+    public ?int $snackGroupMealId = null;
+
+    public ?int $snackGroupId = null;
+
+    public string $snackGroupName = '';
+
+    public string $snackGroupMessage = '';
+
+    /** @var list<int> */
+    public array $snackGroupCongregationIds = [];
+
+    public string $snackGroupVolunteers = '';
+
+    public string $snackGroupDeliveryTime = '';
+
+    public string $snackGroupLocation = '';
+
+    public string $snackGroupSenderName = '';
+
+    public string $snackGroupSenderCongregation = '';
+
     public function mount(): void
     {
         $requested = request()->query('week');
@@ -82,6 +109,7 @@ class PlanSprijin extends Page
     {
         $this->closeAddContribution();
         $this->closeAllocate();
+        $this->closeSnackGroupForm();
         $this->loadContactNotes();
     }
 
@@ -149,6 +177,226 @@ class PlanSprijin extends Page
     public function getStorageOptionsProperty(): array
     {
         return Donation::STORAGE_OPTIONS;
+    }
+
+    /** @return Collection<int, SnackReminderGroup> */
+    public function getSnackGroupsProperty(): Collection
+    {
+        $mealIds = $this->snackMealsQuery()->pluck('daily_meals.id');
+
+        return SnackReminderGroup::query()
+            ->with(['congregations', 'dailyMeal'])
+            ->whereIn('daily_meal_id', $mealIds)
+            ->get()
+            ->keyBy('daily_meal_id');
+    }
+
+    public function getSnackGroupMealProperty(): ?DailyMeal
+    {
+        if ($this->snackGroupMealId === null) {
+            return null;
+        }
+
+        return $this->snackMealsQuery()->with('contributingCongregations')->find($this->snackGroupMealId);
+    }
+
+    /** @return Collection<int, \App\Models\Congregation> */
+    public function getSnackGroupCongregationOptionsProperty(): Collection
+    {
+        $meal = $this->snackGroupMeal;
+
+        if ($meal === null) {
+            return collect();
+        }
+
+        $options = $meal->contributingCongregations;
+
+        if ($this->snackGroupId !== null) {
+            $saved = SnackReminderGroup::query()
+                ->with('congregations')
+                ->find($this->snackGroupId)?->congregations
+                ?? collect();
+
+            $options = $options->merge($saved)->values()->unique('id')->values();
+        }
+
+        if ($options->isEmpty() && $meal->cookingCongregation !== null) {
+            $options = collect([$meal->cookingCongregation]);
+        }
+
+        return $options;
+    }
+
+    public function openSnackGroupForm(int $mealId): void
+    {
+        $this->authorizeSupportPlan();
+
+        $meal = $this->snackMealsQuery()->with('contributingCongregations')->findOrFail($mealId);
+        $group = SnackReminderGroup::query()
+            ->with('congregations')
+            ->where('daily_meal_id', $meal->id)
+            ->first();
+        $defaults = app(SnackReminderMessageBuilder::class)->defaultValues($meal);
+
+        $this->snackGroupMealId = $meal->id;
+        $this->snackGroupId = $group?->id;
+        $this->snackGroupName = $group?->name ?? (string) $defaults['name'];
+        $defaultCongregationIds = $meal->contributingCongregationIds();
+
+        if ($defaultCongregationIds === [] && $meal->cookingCongregation !== null) {
+            $defaultCongregationIds = [(int) $meal->cookingCongregation_id];
+        }
+
+        $this->snackGroupCongregationIds = $group !== null
+            ? $group->congregations->pluck('id')->map(fn ($id): int => (int) $id)->all()
+            : $defaultCongregationIds;
+        $this->snackGroupMessage = $group?->message ?? app(SnackReminderMessageBuilder::class)->build($meal, array_merge(
+            $defaults,
+            ['congregation_names' => $this->selectedSnackCongregationNames()],
+        ));
+        $this->snackGroupVolunteers = (string) ($group?->volunteers_count ?? $defaults['volunteers_count']);
+        $this->snackGroupDeliveryTime = (string) ($group?->delivery_time ?? $defaults['delivery_time']);
+        $this->snackGroupLocation = (string) ($group?->location ?? $defaults['location']);
+        $this->snackGroupSenderName = (string) ($group?->sender_name ?? $defaults['sender_name']);
+        $this->snackGroupSenderCongregation = (string) ($group?->sender_congregation ?? $defaults['sender_congregation']);
+        $this->showSnackGroupForm = true;
+    }
+
+    public function regenerateSnackGroupMessage(): void
+    {
+        $this->authorizeSupportPlan();
+
+        $meal = $this->snackGroupMeal;
+
+        if ($meal === null) {
+            return;
+        }
+
+        $this->snackGroupMessage = app(SnackReminderMessageBuilder::class)->build($meal, [
+            'volunteers_count' => $this->snackGroupVolunteers,
+            'delivery_time' => $this->snackGroupDeliveryTime,
+            'location' => $this->snackGroupLocation,
+            'sender_name' => $this->snackGroupSenderName,
+            'sender_congregation' => $this->snackGroupSenderCongregation,
+            'congregation_names' => $this->selectedSnackCongregationNames(),
+        ]);
+
+        Notification::make()->title('Mesajul a fost regenerat pentru ziua aleasă.')->success()->send();
+    }
+
+    public function saveSnackGroup(): void
+    {
+        $this->authorizeSupportPlan();
+
+        $this->validate([
+            'snackGroupMealId' => ['required', 'integer', 'exists:daily_meals,id'],
+            'snackGroupName' => ['required', 'string', 'max:120'],
+            'snackGroupMessage' => ['required', 'string', 'max:12000'],
+            'snackGroupCongregationIds' => ['required', 'array', 'min:1'],
+            'snackGroupCongregationIds.*' => ['integer', 'exists:congregations,id'],
+            'snackGroupVolunteers' => ['nullable', 'integer', 'min:0', 'max:5000'],
+            'snackGroupDeliveryTime' => ['nullable', 'string', 'max:50'],
+            'snackGroupLocation' => ['nullable', 'string', 'max:255'],
+            'snackGroupSenderName' => ['nullable', 'string', 'max:120'],
+            'snackGroupSenderCongregation' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $mealId = (int) $this->snackGroupMealId;
+        $this->snackMealsQuery()->findOrFail($mealId);
+
+        $allowedIds = $this->snackGroupCongregationOptions
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+        $selectedIds = array_values(array_unique(array_map('intval', $this->snackGroupCongregationIds)));
+
+        if (array_diff($selectedIds, $allowedIds) !== []) {
+            $this->addError('snackGroupCongregationIds', 'Selectați doar congregațiile programate în această zi.');
+
+            return;
+        }
+
+        $group = SnackReminderGroup::query()->firstOrNew(['daily_meal_id' => $mealId]);
+        $group->fill([
+            'name' => trim($this->snackGroupName),
+            'message' => trim($this->snackGroupMessage),
+            'volunteers_count' => $this->snackGroupVolunteers === '' ? null : (int) $this->snackGroupVolunteers,
+            'delivery_time' => trim($this->snackGroupDeliveryTime) ?: null,
+            'location' => trim($this->snackGroupLocation) ?: null,
+            'sender_name' => trim($this->snackGroupSenderName) ?: null,
+            'sender_congregation' => trim($this->snackGroupSenderCongregation) ?: null,
+        ]);
+
+        if (! $group->exists) {
+            $group->created_by = auth()->id();
+        }
+
+        $group->save();
+        $group->syncCongregations($selectedIds);
+
+        $this->snackGroupId = $group->id;
+        $this->closeSnackGroupForm();
+
+        Notification::make()->title('Grupul de gustări a fost salvat.')->success()->send();
+    }
+
+    public function markSnackGroupSent(int $groupId, ?int $congregationId = null): void
+    {
+        $this->authorizeSupportPlan();
+
+        $group = $this->scopedSnackGroupQuery()->findOrFail($groupId);
+        $group->markSent($congregationId);
+
+        Notification::make()->title($congregationId === null
+            ? 'Grupul a fost marcat ca trimis.'
+            : 'Congregația a fost marcată ca notificată.')->success()->send();
+    }
+
+    public function notifySnackMessageCopied(): void
+    {
+        Notification::make()->title('Mesajul a fost copiat.')->success()->send();
+    }
+
+    public function closeSnackGroupForm(): void
+    {
+        $this->showSnackGroupForm = false;
+        $this->snackGroupMealId = null;
+        $this->snackGroupId = null;
+        $this->snackGroupName = '';
+        $this->snackGroupMessage = '';
+        $this->snackGroupCongregationIds = [];
+        $this->snackGroupVolunteers = '';
+        $this->snackGroupDeliveryTime = '';
+        $this->snackGroupLocation = '';
+        $this->snackGroupSenderName = '';
+        $this->snackGroupSenderCongregation = '';
+    }
+
+    private function selectedSnackCongregationNames(): string
+    {
+        $selectedIds = array_map('intval', $this->snackGroupCongregationIds);
+
+        return $this->snackGroupCongregationOptions
+            ->filter(fn ($congregation): bool => in_array((int) $congregation->id, $selectedIds, true))
+            ->pluck('name')
+            ->implode(', ');
+    }
+
+    private function snackMealsQuery(): Builder
+    {
+        $query = DailyMeal::query();
+
+        if ($this->weekFilter !== '' && $this->weekFilter !== 'all') {
+            $query->where('daily_meals.week_id', (int) $this->weekFilter);
+        }
+
+        return $query;
+    }
+
+    private function scopedSnackGroupQuery(): Builder
+    {
+        return SnackReminderGroup::query()
+            ->whereIn('daily_meal_id', $this->snackMealsQuery()->select('daily_meals.id'));
     }
 
     /** @return array{name: string, unit: string, need: float, covered: float, remaining: float, label: string}|null */

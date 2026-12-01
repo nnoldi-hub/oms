@@ -298,6 +298,11 @@ class DailyMeal extends Model
         return $this->hasOne(DailySupplyPlan::class);
     }
 
+    public function snackReminderGroup(): HasOne
+    {
+        return $this->hasOne(SnackReminderGroup::class);
+    }
+
     public function costSnapshot(): HasOne
     {
         return $this->hasOne(DailyMealCostSnapshot::class);
