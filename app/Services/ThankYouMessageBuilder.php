@@ -19,7 +19,21 @@ class ThankYouMessageBuilder
 
     public const ESTIMATED_WORD = 'aproximativ';
 
-    public const ADAPTATION_SENTENCE = 'Vă mulțumim că v-ați adaptat atunci când numărul real a diferit de cel estimat dimineața.';
+    /**
+     * Sablonul exact pentru mesajul către congregațiile care gătesc.
+     * Se înlocuiesc doar perioada, lista zilelor, totalul și numărul de zile.
+     */
+    private const OPENING = 'Bună, frați dragi!';
+
+    private const THANKS = 'Vă mulțumim din inimă pentru ajutorul din perioada %s. Timpul, energia și eforturile voastre pentru cumpărături, pregătirea hranei și livrarea mesei la ora 12:00 au contribuit la buna desfășurare a activității de pe șantier și au fost foarte apreciate de toți cei implicați.';
+
+    private const SERVED_HEADER = 'În această săptămână au fost servite:';
+
+    private const BEYOND_NUMBERS = 'Dincolo de aceste cifre, fiecare masă pregătită a fost o expresie a iubirii, a generozității și a spiritului de colaborare creștină. Sprijinul vostru le-a permis fraților să se concentreze asupra lucrării de pe șantier, având siguranța că sunt susținuți și îngrijiți.';
+
+    private const EVERY_GESTURE = 'Fiecare gest a contat și a fost prețuit.';
+
+    private const SIGNATURE = "Cu multă apreciere,\nfrații voștri dragi și bine hrăniți";
 
     /** @return array<string, string> */
     public function defaultValues(): array
@@ -40,48 +54,24 @@ class ThankYouMessageBuilder
         $stats = $this->stats($meals);
 
         if ($this->tone($values) === self::TONE_SHORT) {
-            return $this->shortCooksMessage($week, $stats, $values);
+            return $this->shortCooksMessage($week, $stats);
         }
 
-        $lines = [
-            'Bună, frați dragi!',
-            '',
-            $this->senderLine($values),
-            '',
-            sprintf('Vă mulțumim din suflet pentru sprijinul acordat în săptămâna %d (%s).', $week->week_number, $this->rangeLabel($week)),
-            'Vă mulțumim pentru efortul depus: cumpărături, gătit și livrarea mesei la ora 12.',
-            '',
-            'Numărul de persoane servite pe zile:',
+        $dayLines = $meals->isEmpty()
+            ? ['• —']
+            : $meals->map(fn (DailyMeal $meal): string => $this->dayLine($meal))->all();
+
+        $blocks = [
+            self::OPENING."\n\n".sprintf(self::THANKS, $this->intervalLabel($week)),
+            self::SERVED_HEADER."\n".implode("\n", $dayLines)."\n".$this->totalLine($stats),
+            self::BEYOND_NUMBERS,
         ];
 
-        if ($meals->isEmpty()) {
-            $lines[] = '· —';
-        }
+        array_push($blocks, ...$this->notesLines($meals, $values));
+        $blocks[] = self::EVERY_GESTURE;
+        $blocks[] = self::SIGNATURE;
 
-        foreach ($meals as $meal) {
-            $lines[] = '· '.$this->dayLine($meal);
-        }
-
-        $lines[] = '';
-        $lines[] = $this->totalLine($stats);
-
-        if ($stats['adaptation']) {
-            $lines[] = '';
-            $lines[] = self::ADAPTATION_SENTENCE;
-        }
-
-        $notes = $this->notesLines($meals, $values);
-
-        if ($notes !== []) {
-            $lines[] = '';
-            $lines[] = 'Note din zile:';
-            array_push($lines, ...$notes);
-        }
-
-        $lines[] = '';
-        $lines[] = 'Mulțumim pentru implicare și pentru că ați fost alături de șantier.';
-
-        return implode("\n", $lines);
+        return implode("\n\n", $blocks);
     }
 
     /**
@@ -141,56 +131,42 @@ class ThankYouMessageBuilder
         return $week->start_date->translatedFormat('j M').' - '.$week->start_date->copy()->addDays(4)->translatedFormat('j M');
     }
 
-    /**
-     * @param  array<string, mixed>  $stats
-     * @param  array<string, mixed>  $values
-     */
-    private function shortCooksMessage(Week $week, array $stats, array $values): string
+    /** Perioada din sablon, cu lunile scrise complet: „30 noiembrie – 4 decembrie”. */
+    public function intervalLabel(Week $week): string
     {
-        $lines = [
-            'Bună, frați dragi!',
-            '',
-            $this->senderLine($values),
-            '',
-            sprintf('Săptămâna %d (%s): total %d persoane servite.', $week->week_number, $this->rangeLabel($week), $stats['total']),
-            '',
-            'Mulțumim!',
-        ];
+        $start = $week->start_date->copy()->locale('ro')->translatedFormat('j F');
+        $end = $week->start_date->copy()->addDays(4)->locale('ro')->translatedFormat('j F');
 
-        return implode("\n", $lines);
+        return $start.' – '.$end;
+    }
+
+    /** @param  array{total: int, days: int}  $stats */
+    private function shortCooksMessage(Week $week, array $stats): string
+    {
+        return implode("\n\n", [
+            self::OPENING."\n\n".sprintf(self::THANKS, $this->intervalLabel($week)),
+            $this->totalLine($stats),
+            self::SIGNATURE,
+        ]);
     }
 
     /**
      * @param  Collection<int, DailyMeal>  $meals
-     * @return array{total: int, days: int, estimated_days: int, real_days: int, adaptation: bool}
+     * @return array{total: int, days: int}
      */
     private function stats(Collection $meals): array
     {
         $total = 0;
-        $estimatedDays = 0;
-        $realDays = 0;
 
         foreach ($meals as $meal) {
-            if ($meal->hasRealAttendees()) {
-                $total += (int) $meal->actualAttendees();
-                $realDays++;
-            } else {
-                $total += $meal->estimatedAttendees();
-                $estimatedDays++;
-            }
+            $total += $meal->hasRealAttendees()
+                ? (int) $meal->actualAttendees()
+                : $meal->estimatedAttendees();
         }
-
-        $adaptation = $meals->contains(
-            fn (DailyMeal $meal): bool => $meal->hasRealAttendees()
-                && $meal->actualAttendees() !== $meal->estimatedAttendees(),
-        );
 
         return [
             'total' => $total,
             'days' => $meals->count(),
-            'estimated_days' => $estimatedDays,
-            'real_days' => $realDays,
-            'adaptation' => $adaptation,
         ];
     }
 
@@ -213,19 +189,22 @@ class ThankYouMessageBuilder
             ? (string) $meal->actualAttendees()
             : self::ESTIMATED_WORD.' '.$meal->estimatedAttendees();
 
-        return $this->dayName($meal).' – '.$count;
+        return '• '.$this->dayName($meal).' – '.$count.' persoane';
     }
 
     private function dayName(DailyMeal $meal): string
     {
         if ($meal->meal_date === null) {
-            return 'zi';
+            return 'Zi';
         }
 
-        return $meal->meal_date->copy()->locale('ro')->translatedFormat('l');
+        return ucfirst($meal->meal_date->copy()->locale('ro')->translatedFormat('l'));
     }
 
     /**
+     * Notele personale se inserează ca paragrafe separate înainte de
+     * „Fiecare gest a contat și a fost prețuit.”
+     *
      * @param  Collection<int, DailyMeal>  $meals
      * @param  array<string, mixed>  $values
      * @return list<string>
@@ -238,7 +217,7 @@ class ThankYouMessageBuilder
 
         return $meals
             ->filter(fn (DailyMeal $meal): bool => filled($meal->thanks_note))
-            ->map(fn (DailyMeal $meal): string => '· '.$this->dayName($meal).': '.trim((string) $meal->thanks_note))
+            ->map(fn (DailyMeal $meal): string => $this->dayName($meal).': '.trim((string) $meal->thanks_note))
             ->values()
             ->all();
     }

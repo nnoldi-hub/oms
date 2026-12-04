@@ -36,11 +36,11 @@
 
             <section style="background:#fff;border:1px solid #d8e0dc;border-radius:8px;padding:14px;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
                 <label style="display:grid;gap:4px;color:#66756e;font-size:12px;font-weight:700;">
-                    Numele tău
+                    Numele tău (doar pentru gustări)
                     <input type="text" wire:model="senderName" maxlength="120" style="border:1px solid #b9c8bf;border-radius:6px;min-height:38px;padding:6px 8px;font-size:13px;">
                 </label>
                 <label style="display:grid;gap:4px;color:#66756e;font-size:12px;font-weight:700;">
-                    Congregația ta
+                    Congregația ta (doar pentru gustări)
                     <input type="text" wire:model="senderCongregation" maxlength="120" style="border:1px solid #b9c8bf;border-radius:6px;min-height:38px;padding:6px 8px;font-size:13px;">
                 </label>
                 <label style="display:grid;gap:4px;color:#66756e;font-size:12px;font-weight:700;">
@@ -52,7 +52,7 @@
                 </label>
                 <label style="align-items:center;color:#334155;display:flex;font-size:13px;gap:8px;min-height:38px;">
                     <input type="checkbox" wire:model.live="includeDayNotes" value="1">
-                    Include notele zilelor in mesaj
+                    Include notele personale în mesajul pentru gătitori
                 </label>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;">
                     <button type="button" wire:click="save" style="background:#047857;border:1px solid #047857;border-radius:6px;cursor:pointer;color:#fff;font-size:12px;font-weight:700;min-height:38px;padding:6px 14px;">Salvează mulțumirile</button>
@@ -77,7 +77,7 @@
                                 <th style="border-bottom:1px solid #e2e8e4;padding:8px;">Estimat</th>
                                 <th style="border-bottom:1px solid #e2e8e4;padding:8px;">Persoane servite (real)</th>
                                 <th style="border-bottom:1px solid #e2e8e4;padding:8px;">Sursă</th>
-                                <th style="border-bottom:1px solid #e2e8e4;padding:8px;">Notă zi</th>
+                                <th style="border-bottom:1px solid #e2e8e4;padding:8px;">Notă personală</th>
                             </tr>
                         </thead>
                         <tbody>

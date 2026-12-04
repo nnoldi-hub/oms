@@ -12,6 +12,7 @@ use App\Models\Week;
 use App\Models\WeeklyThankYouMessage;
 use App\Services\ThankYouMessageBuilder;
 use App\Support\CongregationRole;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -64,10 +65,58 @@ class MultumiriTest extends TestCase
 
         $message = $component->get('cooksMessage');
 
-        $this->assertStringContainsString('luni – 41', $message);
-        $this->assertStringContainsString('marți – 39', $message);
+        $this->assertStringContainsString('• Luni – 41 persoane', $message);
+        $this->assertStringContainsString('• Marți – 39 persoane', $message);
         $this->assertStringContainsString('Total: 80 persoane servite în 2 zile.', $message);
-        $this->assertStringContainsString('cumpărături, gătit și livrarea mesei la ora 12', $message);
+        $this->assertStringContainsString('cumpărături, pregătirea hranei și livrarea mesei la ora 12:00', $message);
+        $this->assertStringNotContainsString('Eu sunt', $message);
+    }
+
+    public function test_the_cooks_message_follows_the_exact_template(): void
+    {
+        $cooks = Congregation::factory()->create(['type' => CongregationRole::COOKS]);
+        $week = Week::factory()->for($cooks)->create([
+            'week_number' => 48,
+            'start_date' => '2026-11-30',
+        ]);
+        $menu = Menu::factory()->create();
+
+        foreach ([6, 45, 40, 28, 30] as $index => $number) {
+            DailyMeal::factory()->for($week)->for($cooks)->for($menu)->create([
+                'meal_date' => CarbonImmutable::parse('2026-11-30')->addDays($index)->toDateString(),
+                'estimated_people' => $number,
+                'confirmed_people' => $number,
+            ]);
+        }
+
+        $expected = <<<'TXT'
+        Bună, frați dragi!
+
+        Vă mulțumim din inimă pentru ajutorul din perioada 30 noiembrie – 4 decembrie. Timpul, energia și eforturile voastre pentru cumpărături, pregătirea hranei și livrarea mesei la ora 12:00 au contribuit la buna desfășurare a activității de pe șantier și au fost foarte apreciate de toți cei implicați.
+
+        În această săptămână au fost servite:
+        • Luni – 6 persoane
+        • Marți – 45 persoane
+        • Miercuri – 40 persoane
+        • Joi – 28 persoane
+        • Vineri – 30 persoane
+        Total: 149 persoane servite în 5 zile.
+
+        Dincolo de aceste cifre, fiecare masă pregătită a fost o expresie a iubirii, a generozității și a spiritului de colaborare creștină. Sprijinul vostru le-a permis fraților să se concentreze asupra lucrării de pe șantier, având siguranța că sunt susținuți și îngrijiți.
+
+        Fiecare gest a contat și a fost prețuit.
+
+        Cu multă apreciere,
+        frații voștri dragi și bine hrăniți
+        TXT;
+
+        $message = app(ThankYouMessageBuilder::class)->cooksMessage(
+            $week,
+            $week->dailyMeals()->orderBy('meal_date')->get(),
+            [],
+        );
+
+        $this->assertSame($expected, $message);
     }
 
     public function test_estimated_days_are_written_with_aproximativ(): void
@@ -81,29 +130,22 @@ class MultumiriTest extends TestCase
 
         $message = app(ThankYouMessageBuilder::class)->cooksMessage($week, collect([$meal]), []);
 
-        $this->assertStringContainsString('aproximativ 35', $message);
+        $this->assertStringContainsString('• Luni – aproximativ 35 persoane', $message);
     }
 
-    public function test_the_adaptation_sentence_appears_only_when_real_differs_from_estimated(): void
+    public function test_the_cooks_message_has_no_sender_or_adaptation_sentence(): void
     {
         ['week' => $week, 'meal' => $meal] = $this->weekWithRecipients();
 
-        $builder = app(ThankYouMessageBuilder::class);
+        $meal->update(['estimated_people' => 40, 'confirmed_people' => 41]);
 
-        $meal->estimated_people = 40;
-        $meal->confirmed_people = 40;
+        $message = app(ThankYouMessageBuilder::class)->cooksMessage($week, collect([$meal]), []);
 
-        $this->assertStringNotContainsString(
-            ThankYouMessageBuilder::ADAPTATION_SENTENCE,
-            $builder->cooksMessage($week, collect([$meal]), []),
-        );
-
-        $meal->confirmed_people = 41;
-
-        $this->assertStringContainsString(
-            ThankYouMessageBuilder::ADAPTATION_SENTENCE,
-            $builder->cooksMessage($week, collect([$meal]), []),
-        );
+        $this->assertStringNotContainsString('Eu sunt', $message);
+        $this->assertStringNotContainsString('Noldi', $message);
+        $this->assertStringNotContainsString('București Est', $message);
+        $this->assertStringNotContainsString('Vă mulțumim că v-ați adaptat', $message);
+        $this->assertStringNotContainsString('Mulțumim pentru implicare', $message);
     }
 
     public function test_day_notes_are_included_only_when_the_checkbox_is_enabled(): void
@@ -122,11 +164,16 @@ class MultumiriTest extends TestCase
         $withNotes = $builder->cooksMessage($week, collect([$meal]), ['include_notes' => true]);
 
         $this->assertStringNotContainsString('Nota zilei de luni.', $withoutNotes);
-        $this->assertStringContainsString('Note din zile:', $withNotes);
-        $this->assertStringContainsString('luni: Nota zilei de luni.', $withNotes);
+        $this->assertStringNotContainsString('Note din zile:', $withNotes);
+        $this->assertStringContainsString('Luni: Nota zilei de luni.', $withNotes);
+        $this->assertStringContainsString('Dincolo de aceste cifre', $withNotes);
+        $this->assertLessThan(
+            strpos($withNotes, 'Fiecare gest a contat și a fost prețuit.'),
+            strpos($withNotes, 'Luni: Nota zilei de luni.'),
+        );
     }
 
-    public function test_the_short_tone_shows_only_the_total(): void
+    public function test_the_short_tone_keeps_only_the_opening_the_total_and_the_signature(): void
     {
         ['week' => $week, 'meal' => $meal] = $this->weekWithRecipients();
 
@@ -139,9 +186,20 @@ class MultumiriTest extends TestCase
             'tone' => ThankYouMessageBuilder::TONE_SHORT,
         ]);
 
-        $this->assertStringContainsString('total 41 persoane servite', $message);
-        $this->assertStringNotContainsString('luni –', $message);
-        $this->assertStringNotContainsString('Numărul de persoane servite pe zile:', $message);
+        $expected = <<<'TXT'
+        Bună, frați dragi!
+
+        Vă mulțumim din inimă pentru ajutorul din perioada 14 decembrie – 18 decembrie. Timpul, energia și eforturile voastre pentru cumpărături, pregătirea hranei și livrarea mesei la ora 12:00 au contribuit la buna desfășurare a activității de pe șantier și au fost foarte apreciate de toți cei implicați.
+
+        Total: 41 persoane servite în 1 zi.
+
+        Cu multă apreciere,
+        frații voștri dragi și bine hrăniți
+        TXT;
+
+        $this->assertSame($expected, $message);
+        $this->assertStringNotContainsString('Dincolo de aceste cifre', $message);
+        $this->assertStringNotContainsString('•', $message);
     }
 
     public function test_the_real_number_must_be_a_non_negative_integer(): void
@@ -270,7 +328,7 @@ class MultumiriTest extends TestCase
             ->set('weekFilter', (string) $week->id)
             ->assertSee('Bucuresti Est')
             ->assertSee('Congregatia Gustari')
-            ->assertSee('luni – 40')
+            ->assertSee('• Luni – 40 persoane')
             ->set('cooksMessage', 'Mulțumiri gătitori editate')
             ->set("snackMessages.{$snacker->id}", 'Mulțumiri gustări editate')
             ->call('save')
@@ -328,7 +386,7 @@ class MultumiriTest extends TestCase
             ->call('confirmCooksOverwrite')
             ->assertSet('pendingCooksOverwrite', false);
 
-        $this->assertStringContainsString('luni –', (string) $component->get('cooksMessage'));
+        $this->assertStringContainsString('• Luni –', (string) $component->get('cooksMessage'));
     }
 
     /**
