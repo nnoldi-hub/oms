@@ -88,6 +88,9 @@ class CalendarSaptamanal extends Page
     /** @var array<int, bool> */
     public array $cookedFlags = [];
 
+    /** @var array<int, bool> */
+    public array $excludeFromReports = [];
+
     /** @var array<int, int|null> */
     public array $actualMenus = [];
 
@@ -1137,6 +1140,7 @@ class CalendarSaptamanal extends Page
         $this->plannedSoups = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => $dailyMeal->soup_menu_id])->all();
         $this->plannedDesserts = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => $dailyMeal->dessert_menu_id])->all();
         $this->cookedFlags = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => (bool) $dailyMeal->is_cooked])->all();
+        $this->excludeFromReports = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => (bool) $dailyMeal->exclude_from_reports])->all();
         $this->actualMenus = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => $dailyMeal->actual_menu_id])->all();
         $this->actualCosts = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => $dailyMeal->actual_cost])->all();
         $this->workingDayDates = $this->buildWorkingDayDates();
@@ -1249,6 +1253,17 @@ class CalendarSaptamanal extends Page
         $this->loadCalendarValues();
 
         Notification::make()->title('Starea de gatit, felul real si costul au fost salvate.')->success()->send();
+    }
+
+    public function saveReportExclusion(int $mealId): void
+    {
+        abort_unless(auth()->user()?->isAdmin() ?? false, 403);
+
+        $meal = DailyMeal::query()->findOrFail($mealId);
+        $meal->exclude_from_reports = (bool) ($this->excludeFromReports[$mealId] ?? false);
+        $meal->save();
+
+        Notification::make()->title('Excluderea din rapoarte a fost salvata.')->success()->send();
     }
 
     private function notifyCoordinatorMealChanges(DailyMeal $meal, bool $wasCooked, ?int $previousActualMenuId, ?string $previousActualCost): void

@@ -40,6 +40,7 @@ class DailyMeal extends Model
         'status',
         'is_free_day',
         'is_cooked',
+        'exclude_from_reports',
         'actual_cost',
         'actual_menu_id',
     ];
@@ -54,6 +55,7 @@ class DailyMeal extends Model
             'actual_cost' => 'decimal:2',
             'is_free_day' => 'boolean',
             'is_cooked' => 'boolean',
+            'exclude_from_reports' => 'boolean',
         ];
     }
 
@@ -341,6 +343,15 @@ class DailyMeal extends Model
     public function hasRealAttendees(): bool
     {
         return $this->confirmed_people !== null;
+    }
+
+    /**
+     * Un cost real există doar dacă a fost introdus explicit.
+     * Costul estimat nu este niciodată copiat în `actual_cost`.
+     */
+    public function hasRealCost(): bool
+    {
+        return $this->actual_cost !== null;
     }
 
     /**

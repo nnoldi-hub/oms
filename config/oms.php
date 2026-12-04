@@ -36,4 +36,16 @@ return [
     */
     'donations_contact_name' => env('OMS_DONATIONS_CONTACT_NAME', ''),
     'donations_contact_phone' => env('OMS_DONATIONS_CONTACT_PHONE', ''),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Pragul de abatere pentru raportul „Analiza săptămânii”
+    |--------------------------------------------------------------------------
+    |
+    | Procentul peste care o zi este evidențiată ca depășire în secțiunea
+    | „Estimat vs real”. Valoarea este folosită de RaportSaptamana și poate fi
+    | suprascrisă prin OMS_COST_VARIANCE_THRESHOLD în .env.
+    |
+    */
+    'cost_variance_threshold_percent' => (float) (env('OMS_COST_VARIANCE_THRESHOLD', 15)),
 ];

@@ -82,6 +82,11 @@ class DailyMealForm
                     ->label('S-a gatit')
                     ->visible(fn (): bool => auth()->user()?->isAdmin() ?? false)
                     ->columnSpanFull(),
+                Toggle::make('exclude_from_reports')
+                    ->label('Exclude din rapoarte')
+                    ->helperText('Bifează pentru zilele de test sau fără porții; ziua nu apare în analiza săptămânii.')
+                    ->visible(fn (): bool => auth()->user()?->isAdmin() ?? false)
+                    ->columnSpanFull(),
                 Select::make('actual_menu_id')
                     ->label('Fel principal gatit de fapt')
                     ->helperText('Completeaza doar daca s-a gatit altceva decat era planificat.')

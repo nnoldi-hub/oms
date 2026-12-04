@@ -6,11 +6,13 @@ use App\Http\Controllers\DailyMealPreparationSheetController;
 use App\Http\Controllers\MenuCostReportController;
 use App\Http\Controllers\PublicDailyMealController;
 use App\Http\Controllers\PublicDonationsController;
+use App\Http\Controllers\WeeklyAnalysisReportController;
 use App\Http\Controllers\WeeklyPlanPdfController;
 use App\Http\Controllers\WeeklyReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/admin');
+Route::redirect('/login', '/admin/login')->name('login');
 
 Route::middleware('throttle:60,1')->group(function (): void {
     Route::get('/mese/{dailyMeal:public_token}', PublicDailyMealController::class)
@@ -40,3 +42,6 @@ Route::middleware('auth')->get('/rapoarte/zile/{dailyMeal}/pregatire', DailyMeal
 
 Route::middleware('auth')->get('/rapoarte/retete-si-costuri', MenuCostReportController::class)
     ->name('menu-cost-reports.show');
+
+Route::middleware('auth')->get('/rapoarte/analiza-saptamanii/{week}/pdf', WeeklyAnalysisReportController::class)
+    ->name('weekly-analysis-reports.pdf');

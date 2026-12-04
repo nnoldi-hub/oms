@@ -357,6 +357,16 @@
                                 </div>
                             @endif
 
+                            @if (auth()->user()?->isAdmin())
+                                <div class="oms-card__cooked" style="align-items:center;display:flex;gap:8px;">
+                                    <label style="align-items:center;display:flex;font-size:12px;gap:6px;">
+                                        <input type="checkbox" wire:model="excludeFromReports.{{ $dailyMeal->id }}">
+                                        Exclude din rapoarte
+                                    </label>
+                                    <button class="oms-card__mini oms-card__mini--save" type="button" title="Salvează excluderea din rapoarte" wire:click="saveReportExclusion({{ $dailyMeal->id }})">✓</button>
+                                </div>
+                            @endif
+
                             @php($teams = $this->teamsByMeal[$dailyMeal->id] ?? [])
                             @php($people = $this->volunteersByMeal[$dailyMeal->id] ?? [])
                             @php($fund = $this->foodFundByDate[$dailyMeal->meal_date->toDateString()] ?? null)
