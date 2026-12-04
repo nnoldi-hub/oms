@@ -30,6 +30,7 @@ class DailyMeal extends Model
         'dessert_menu_id',
         'estimated_people',
         'confirmed_people',
+        'thanks_note',
         'maximum_budget',
         'contributor_count',
         'notes',
@@ -82,6 +83,7 @@ class DailyMeal extends Model
                     'soup_menu_id',
                     'dessert_menu_id',
                     'notes',
+                    'thanks_note',
                     'maximum_budget',
                     'contributor_count',
                     'public_token',
@@ -321,6 +323,32 @@ class DailyMeal extends Model
     public function changeLogs(): HasMany
     {
         return $this->hasMany(MealChangeLog::class);
+    }
+
+    /**
+     * Numarul real de persoane servite, daca a fost confirmat.
+     */
+    public function actualAttendees(): ?int
+    {
+        return $this->confirmed_people === null ? null : max(0, (int) $this->confirmed_people);
+    }
+
+    public function estimatedAttendees(): int
+    {
+        return max(0, (int) $this->estimated_people);
+    }
+
+    public function hasRealAttendees(): bool
+    {
+        return $this->confirmed_people !== null;
+    }
+
+    /**
+     * Numarul folosit in mulțumiri: real daca exista, altfel estimat.
+     */
+    public function servedPeopleCount(): int
+    {
+        return $this->actualAttendees() ?? $this->estimatedAttendees();
     }
 
     /**

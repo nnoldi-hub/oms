@@ -11,6 +11,9 @@ class WeeklyThankYouMessage extends Model
         'week_id',
         'cooks_message',
         'snacks_message',
+        'snack_messages',
+        'tone',
+        'include_day_notes',
         'sender_name',
         'sender_congregation',
         'created_by',
@@ -21,6 +24,8 @@ class WeeklyThankYouMessage extends Model
     protected function casts(): array
     {
         return [
+            'snack_messages' => 'array',
+            'include_day_notes' => 'boolean',
             'cooks_sent_at' => 'datetime',
             'snacks_sent_at' => 'datetime',
         ];
