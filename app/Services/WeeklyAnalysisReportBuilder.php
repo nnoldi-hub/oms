@@ -43,7 +43,7 @@ class WeeklyAnalysisReportBuilder
         $days = $meals->map(fn (DailyMeal $meal): array => $this->dayData($meal))->all();
         $includedIds = $meals->pluck('id')->map(fn ($id): int => (int) $id)->all();
 
-        return [
+        $report = [
             'week' => $week,
             'days' => $days,
             'summary' => $this->summary($days),
@@ -55,6 +55,10 @@ class WeeklyAnalysisReportBuilder
             'uncoveredRoles' => $this->uncoveredRoles($meals),
             'cumulative' => $this->cumulative(),
         ];
+
+        $report['insights'] = app(WeeklyInsightsBuilder::class)->build($week, $report);
+
+        return $report;
     }
 
     /**

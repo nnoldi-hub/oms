@@ -56,7 +56,9 @@
             </thead>
             <tbody>
                 @foreach (['gatit' => 'Gătit', 'catering' => 'Catering'] as $key => $label)
-                    @php($group = $groups[$key] ?? [])
+                    @php
+                        $group = $groups[$key] ?? [];
+                    @endphp
                     <tr>
                         <td>{{ $label }}</td>
                         <td>{{ $group['days'] ?? 0 }}</td>
@@ -149,9 +151,56 @@
             </tbody>
         </table>
     </section>
+
+    @php
+        $insights = $report['insights'] ?? null;
+    @endphp
+    @if ($insights !== null)
+        <section class="oms-analysis__section">
+            <h2>Concluzii și ce putem îmbunătăți</h2>
+            @if (! empty($insights['done']))
+                <h3 class="oms-analysis__sub">Ce s-a făcut</h3>
+                <ul class="oms-analysis__list">
+                    @foreach ($insights['done'] as $line)
+                        <li>{{ $line }}</li>
+                    @endforeach
+                </ul>
+            @endif
+            @if (! empty($insights['improve']))
+                <h3 class="oms-analysis__sub">Ce putem îmbunătăți</h3>
+                <ul class="oms-analysis__list">
+                    @foreach ($insights['improve'] as $line)
+                        <li>{{ $line }}</li>
+                    @endforeach
+                </ul>
+            @endif
+            @if (($insights['burden']['available'] ?? false) && ! empty($insights['burden']['rows']))
+                <h3 class="oms-analysis__sub">Povara financiară pe congregațiile care gătesc</h3>
+                <table class="oms-analysis__table">
+                    <thead>
+                        <tr><th>Congregația</th><th>Ture</th><th>Cost estimat al turelor</th><th>Din care, dacă fondul nu acoperă</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($insights['burden']['rows'] as $row)
+                            <tr>
+                                <td>{{ $row['name'] }}</td>
+                                <td>{{ $row['turns'] }}</td>
+                                <td>{{ $money($row['estimated_cost']) }} RON</td>
+                                <td>{{ $money($row['uncovered_share']) }} RON</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <p class="oms-analysis__note">Estimare la costul mediu pe zi de până acum ({{ $money($insights['burden']['avg_week_cost']) }} RON pe săptămână). „Dacă fondul nu acoperă” împarte lipsa din fond în mod egal pe toate săptămânile proiectului.</p>
+            @endif
+        </section>
+    @endif
 </div>
 
 <style>
+    .oms-analysis__sub { font-size: 12px; margin: 10px 0 4px; }
+    .oms-analysis__list { margin: 0 0 8px 18px; padding: 0; }
+    .oms-analysis__list li { margin-bottom: 4px; }
     .oms-analysis { color: #1f2937; font-family: DejaVu Sans, sans-serif; font-size: 12px; line-height: 1.45; }
     .oms-analysis h1 { font-size: 20px; margin: 0; }
     .oms-analysis h2 { border-bottom: 1px solid #d8e0dc; font-size: 14px; margin: 0 0 10px; padding-bottom: 6px; }
