@@ -352,6 +352,7 @@
                                             @endforeach
                                         </select>
                                         <input class="oms-card__input" type="number" inputmode="decimal" min="0" step="0.01" wire:model="actualCosts.{{ $dailyMeal->id }}" placeholder="Cost real" title="Costul real al zilei (RON)" style="font-size:14px;font-weight:600;">
+                                        <input class="oms-card__input" type="text" maxlength="120" wire:model="cateringSuppliers.{{ $dailyMeal->id }}" placeholder="Catering: de unde (daca nu s-a gatit)" title="Daca nu a gatit nimeni si s-a comandat, scrie de unde (furnizor)" style="font-size:13px;">
                                         <button class="oms-card__mini oms-card__mini--save" type="button" title="Salveaza gatitul si costul real" wire:click="markCooked({{ $dailyMeal->id }})">✓</button>
                                     </div>
                                 </div>

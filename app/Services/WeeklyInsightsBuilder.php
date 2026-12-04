@@ -110,12 +110,17 @@ class WeeklyInsightsBuilder
                 ->sortByDesc('per_portion');
 
             foreach ($expensive as $day) {
+                $isCatering = $day['type'] === 'catering';
                 $lines[] = sprintf(
-                    '%s: %s RON pe porție la %d persoane (media săptămânii: %s RON). Verifică dacă s-a cumpărat pentru mai mulți decât au venit sau dacă meniul poate fi mai ieftin.',
+                    '%s (%s): %s RON pe porție la %d persoane (media săptămânii: %s RON). %s',
                     $day['label'],
+                    $isCatering ? 'catering'.($day['catering_supplier'] ? ', '.$day['catering_supplier'] : '') : 'gătit',
                     $this->money($day['per_portion']),
                     $day['portions'],
                     $this->money((float) $weekAverage),
+                    $isCatering
+                        ? 'Compară cu alți furnizori sau caută cine să gătească în ziua aceasta.'
+                        : 'Verifică dacă s-a cumpărat pentru mai mulți decât au venit sau dacă meniul poate fi mai ieftin.',
                 );
             }
         }
@@ -128,6 +133,15 @@ class WeeklyInsightsBuilder
             $lines[] = sprintf(
                 'Cateringul costă cu %s RON mai mult pe porție decât gătitul. Dacă este posibil, caută o congregație care să gătească în aceste zile.',
                 $this->money((float) $cateringPerPortion - (float) $cookedPerPortion),
+            );
+        }
+
+        $withoutSupplier = collect($report['catering_suppliers'] ?? [])->firstWhere('supplier', null);
+
+        if ($withoutSupplier !== null) {
+            $lines[] = sprintf(
+                '%d zile cu catering nu au furnizorul completat. Notează de unde s-a comandat ca să putem compara prețurile.',
+                $withoutSupplier['days'],
             );
         }
 

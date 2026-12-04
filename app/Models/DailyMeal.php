@@ -40,6 +40,7 @@ class DailyMeal extends Model
         'status',
         'is_free_day',
         'is_cooked',
+        'catering_supplier',
         'exclude_from_reports',
         'actual_cost',
         'actual_menu_id',

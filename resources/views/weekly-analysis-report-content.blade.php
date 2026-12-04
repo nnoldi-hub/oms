@@ -154,7 +154,27 @@
 
     @php
         $insights = $report['insights'] ?? null;
+        $suppliers = $report['catering_suppliers'] ?? [];
     @endphp
+    @if (count($suppliers) > 0)
+        <section class="oms-analysis__section">
+            <h2>Catering pe furnizor</h2>
+            <table class="oms-analysis__table">
+                <thead><tr><th>Furnizor</th><th>Zile</th><th>Porții</th><th>Cost real</th><th>Cost / porție</th></tr></thead>
+                <tbody>
+                    @foreach ($suppliers as $row)
+                        <tr>
+                            <td>{{ $row['supplier'] ?? 'necompletat' }}</td>
+                            <td>{{ $row['days'] }}</td>
+                            <td>{{ $row['portions'] }}</td>
+                            <td>{{ $money($row['cost']) }} RON</td>
+                            <td>{{ $row['cost_per_portion'] === null ? '—' : $money($row['cost_per_portion']).' RON' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </section>
+    @endif
     @if ($insights !== null)
         <section class="oms-analysis__section">
             <h2>Concluzii și ce putem îmbunătăți</h2>

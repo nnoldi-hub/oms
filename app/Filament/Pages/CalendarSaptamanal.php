@@ -97,6 +97,9 @@ class CalendarSaptamanal extends Page
     /** @var array<int, string|null> */
     public array $actualCosts = [];
 
+    /** @var array<int, string|null> */
+    public array $cateringSuppliers = [];
+
     public ?int $newDishMealId = null;
 
     public ?string $newDishType = null;
@@ -1143,6 +1146,7 @@ class CalendarSaptamanal extends Page
         $this->excludeFromReports = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => (bool) $dailyMeal->exclude_from_reports])->all();
         $this->actualMenus = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => $dailyMeal->actual_menu_id])->all();
         $this->actualCosts = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => $dailyMeal->actual_cost])->all();
+        $this->cateringSuppliers = $dailyMeals->mapWithKeys(fn (DailyMeal $dailyMeal): array => [$dailyMeal->id => $dailyMeal->catering_supplier])->all();
         $this->workingDayDates = $this->buildWorkingDayDates();
     }
 
@@ -1233,6 +1237,7 @@ class CalendarSaptamanal extends Page
     {
         $this->validate([
             "actualCosts.{$mealId}" => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            "cateringSuppliers.{$mealId}" => ['nullable', 'string', 'max:120'],
         ]);
 
         $meal = $this->organizerMeal($mealId);
@@ -1244,6 +1249,10 @@ class CalendarSaptamanal extends Page
         $meal->is_cooked = (bool) ($this->cookedFlags[$mealId] ?? false);
         $meal->actual_menu_id = filled($this->actualMenus[$mealId] ?? null) ? $this->actualMenus[$mealId] : null;
         $meal->actual_cost = blank($this->actualCosts[$mealId] ?? null) ? null : $this->actualCosts[$mealId];
+        // Furnizorul se tine doar pentru zilele cu catering (nebifate ca gatite).
+        $meal->catering_supplier = $meal->is_cooked || blank($this->cateringSuppliers[$mealId] ?? null)
+            ? null
+            : trim((string) $this->cateringSuppliers[$mealId]);
         $meal->save();
 
         if (auth()->user()?->isCoordinator()) {

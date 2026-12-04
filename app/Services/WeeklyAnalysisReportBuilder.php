@@ -48,6 +48,7 @@ class WeeklyAnalysisReportBuilder
             'days' => $days,
             'summary' => $this->summary($days),
             'types' => $this->typeComparison($days),
+            'catering_suppliers' => $this->cateringBySupplier($days),
             'deviations' => $this->deviations($days),
             'missing_real_cost_days' => collect($days)->reject(fn (array $day): bool => $day['has_real_cost'])->values()->all(),
             'threshold' => $this->thresholdPercent(),
@@ -93,6 +94,7 @@ class WeeklyAnalysisReportBuilder
             'type_label' => (bool) $meal->is_cooked ? 'Gătit' : 'Catering',
             'portions' => $portions,
             'portions_source' => $meal->hasRealAttendees() ? 'real' : 'estimat',
+            'catering_supplier' => (bool) $meal->is_cooked ? null : ($meal->catering_supplier ?: null),
             'has_real_cost' => $hasRealCost,
             'real_cost' => $realTotal,
             'estimated_cost' => $estimatedTotal,
@@ -165,6 +167,35 @@ class WeeklyAnalysisReportBuilder
             'cost_per_portion_difference' => $difference,
             'theoretical_saving' => $theoreticalSaving,
         ];
+    }
+
+    /**
+     * Zilele cu catering grupate pe furnizor, ca sa se poata compara preturile.
+     *
+     * @param  list<array<string, mixed>>  $days
+     * @return list<array<string, mixed>>
+     */
+    private function cateringBySupplier(array $days): array
+    {
+        return collect($days)
+            ->filter(fn (array $day): bool => $day['type'] === 'catering')
+            ->groupBy(fn (array $day): string => $day['catering_supplier'] ?? '')
+            ->map(function ($group, string $supplier): array {
+                $priced = $group->filter(fn (array $day): bool => $day['has_real_cost'] && $day['portions'] > 0);
+                $cost = round((float) $priced->sum(fn (array $day): float => (float) $day['real_cost']), 2);
+                $portions = (int) $priced->sum('portions');
+
+                return [
+                    'supplier' => $supplier === '' ? null : $supplier,
+                    'days' => $group->count(),
+                    'portions' => $portions,
+                    'cost' => $cost,
+                    'cost_per_portion' => $portions > 0 ? round($cost / $portions, 2) : null,
+                ];
+            })
+            ->sortBy(fn (array $row): float => $row['cost_per_portion'] ?? PHP_FLOAT_MAX)
+            ->values()
+            ->all();
     }
 
     /**
