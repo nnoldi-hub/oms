@@ -214,9 +214,10 @@ class RaportSaptamanaTest extends TestCase
         $report = app(WeeklyAnalysisReportBuilder::class)->build($week);
 
         $this->assertSame(100.0, $report['cumulative']['total_cost']);
-        $this->assertSame(50, $report['cumulative']['total_portions']);
+        // Doar ziua cu cost real intra la portii cumulate si la proiectie.
+        $this->assertSame(20, $report['cumulative']['total_portions']);
         $this->assertSame(8000.0, $report['cumulative']['projected_cost']);
-        $this->assertSame(2000, $report['cumulative']['projected_portions']);
+        $this->assertSame(1600, $report['cumulative']['projected_portions']);
 
         Livewire::actingAs(User::factory()->create(['role' => 'admin']))
             ->test(RaportSaptamana::class)

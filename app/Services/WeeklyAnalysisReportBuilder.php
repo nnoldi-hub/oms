@@ -74,7 +74,8 @@ class WeeklyAnalysisReportBuilder
         $deviationPercent = null;
         $exceedsThreshold = false;
 
-        if ($realTotal !== null && $estimatedTotal > 0) {
+        // Cu estimat partial (preturi lipsa) abaterea ar fi falsa: nu o calculam.
+        if ($realTotal !== null && $estimatedTotal > 0 && ! (bool) $estimatedCost['is_partial']) {
             $deviationRon = round($realTotal - $estimatedTotal, 2);
             $deviationPercent = round(abs($deviationRon) / $estimatedTotal * 100, 2);
             $exceedsThreshold = $deviationPercent > $this->thresholdPercent();
@@ -254,8 +255,10 @@ class WeeklyAnalysisReportBuilder
 
         $pricedDays = $meals->filter(fn (DailyMeal $meal): bool => $meal->hasRealCost());
         $totalCost = round((float) $pricedDays->sum(fn (DailyMeal $meal): float => (float) $meal->actual_cost), 2);
-        $totalPortions = (int) $meals->sum(fn (DailyMeal $meal): int => $meal->servedPeopleCount());
+        // Portiile cumulate se numara doar pe zilele cu cost real (zilele trecute/inchise),
+        // nu pe toate cele 80 de zile planificate.
         $pricedPortions = (int) $pricedDays->sum(fn (DailyMeal $meal): int => $meal->servedPeopleCount());
+        $totalPortions = $pricedPortions;
 
         return [
             'days' => $meals->count(),
@@ -267,8 +270,8 @@ class WeeklyAnalysisReportBuilder
             'projected_cost' => $pricedDays->count() > 0
                 ? round($totalCost / $pricedDays->count() * 80, 2)
                 : null,
-            'projected_portions' => $meals->count() > 0
-                ? (int) round($totalPortions / $meals->count() * 80)
+            'projected_portions' => $pricedDays->count() > 0
+                ? (int) round($pricedPortions / $pricedDays->count() * 80)
                 : null,
         ];
     }

@@ -96,6 +96,8 @@
                         <td>
                             @if (! $day['has_real_cost'])
                                 exclus din abateri
+                            @elseif ($day['estimated_is_partial'])
+                                estimat incomplet
                             @elseif ($day['exceeds_threshold'])
                                 peste prag
                             @endif
@@ -141,7 +143,7 @@
             <tbody>
                 <tr><th>Zile cu cost real</th><td>{{ $report['cumulative']['priced_days'] ?? 0 }} din {{ $report['cumulative']['days'] ?? 0 }}</td></tr>
                 <tr><th>Cost total real</th><td>{{ $money($report['cumulative']['total_cost'] ?? 0) }} RON</td></tr>
-                <tr><th>Porții</th><td>{{ $report['cumulative']['total_portions'] ?? 0 }}</td></tr>
+                <tr><th>Porții (zile cu cost real)</th><td>{{ $report['cumulative']['total_portions'] ?? 0 }}</td></tr>
                 <tr><th>Cost / porție</th><td>{{ ($report['cumulative']['cost_per_portion'] ?? null) === null ? '—' : $money($report['cumulative']['cost_per_portion']).' RON' }}</td></tr>
                 <tr><th>Proiecție 80 zile (estimare)</th><td>{{ ($report['cumulative']['projected_cost'] ?? null) === null ? '—' : $money($report['cumulative']['projected_cost']).' RON' }} · {{ $report['cumulative']['projected_portions'] ?? 0 }} porții</td></tr>
             </tbody>
