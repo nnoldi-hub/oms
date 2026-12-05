@@ -21,6 +21,7 @@ class User extends Authenticatable implements FilamentUser
         'congregation_responsible',
         'project_supervisor',
         'support_assistant',
+        'team_member',
     ];
 
     /** @use HasFactory<UserFactory> */
@@ -105,6 +106,15 @@ class User extends Authenticatable implements FilamentUser
     public function isSupportAssistant(): bool
     {
         return $this->role === 'support_assistant';
+    }
+
+    /**
+     * Membru al echipei: vede doar meniul zilelor (fara costuri, fara numere de
+     * persoane) si poate propune schimbari, pe care administratorul le decide.
+     */
+    public function isTeamMember(): bool
+    {
+        return $this->role === 'team_member';
     }
 
     public function canManageSupply(): bool

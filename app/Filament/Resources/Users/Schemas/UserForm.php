@@ -26,6 +26,7 @@ class UserForm
             'congregation_responsible' => 'Responsabil congregatie',
             'project_supervisor' => 'Supraveghetor proiect',
             'support_assistant' => 'Asistent sprijin (doar Plan sprijin)',
+            'team_member' => 'Membru echipa (doar vizualizare meniu + sugestii)',
         ];
     }
 
@@ -55,7 +56,7 @@ class UserForm
                 Select::make('congregation_id')
                     ->label('Congregatie')
                     ->relationship('congregation', 'name')
-                    ->required(fn (Get $get): bool => $get('role') !== 'admin'),
+                    ->required(fn (Get $get): bool => ! in_array($get('role'), ['admin', 'team_member'], true)),
             ]);
     }
 }

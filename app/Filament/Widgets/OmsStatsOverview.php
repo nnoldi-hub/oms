@@ -10,6 +10,12 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class OmsStatsOverview extends StatsOverviewWidget
 {
+    public static function canView(): bool
+    {
+        // Arata numarul de persoane de azi: nu il vede membrul echipei.
+        return ! (auth()->user()?->isTeamMember() ?? false);
+    }
+
     protected function getStats(): array
     {
         $today = today();
