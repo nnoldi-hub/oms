@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\PlanSprijin;
 use App\Filament\Pages\SabloaneMesaje;
 use App\Models\DailyMeal;
 use App\Models\Donation;
+use App\Models\SnackReminderGroup;
 use App\Models\User;
 use App\Services\DonationThankYouBuilder;
 use App\Services\MessageTemplates;
@@ -82,5 +84,25 @@ class SabloaneMesajeTest extends TestCase
         $this->assertStringContainsString('Maria', $message);
         $this->assertStringContainsString('30 kg cartofi', $message);
         $this->assertStringStartsWith('https://wa.me/40722123456?text=', $builder->whatsappUrl($donation, $message));
+    }
+
+    public function test_current_template_can_be_applied_to_all_unsent_groups(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $mealA = DailyMeal::factory()->create(['meal_date' => '2026-12-21']);
+        $mealB = DailyMeal::factory()->create(['meal_date' => '2026-12-22']);
+        $mealC = DailyMeal::factory()->create(['meal_date' => '2026-12-23']);
+
+        $unsentA = SnackReminderGroup::create(['daily_meal_id' => $mealA->id, 'name' => 'A', 'message' => 'vechi A']);
+        $unsentB = SnackReminderGroup::create(['daily_meal_id' => $mealB->id, 'name' => 'B', 'message' => 'vechi B']);
+        $sent = SnackReminderGroup::create(['daily_meal_id' => $mealC->id, 'name' => 'C', 'message' => 'vechi C', 'sent_at' => now()]);
+
+        MessageTemplates::save(MessageTemplates::SNACK_GROUP, 'Mesaj nou');
+
+        Livewire::actingAs($admin)->test(PlanSprijin::class)->call('applyTemplateToUnsentGroups');
+
+        $this->assertSame('Mesaj nou', $unsentA->fresh()->message);
+        $this->assertSame('Mesaj nou', $unsentB->fresh()->message);
+        $this->assertSame('vechi C', $sent->fresh()->message);
     }
 }

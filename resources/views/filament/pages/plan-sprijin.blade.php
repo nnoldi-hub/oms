@@ -35,6 +35,7 @@
                     <h2 style="font-size:14px;font-weight:800;margin:0;">Grupuri de gustări pe săptămâna aleasă</h2>
                     <span style="color:#66756e;font-size:12px;">Câte un grup salvat pentru fiecare zi programată.</span>
                 </div>
+                <button type="button" wire:click="applyTemplateToUnsentGroups" wire:confirm="Înlocuiești mesajul tuturor grupurilor netrimise cu textul curent din Șabloane mesaje? Modificările făcute manual pe aceste grupuri se pierd." style="background:#fff;border:1px solid #a7f3d0;border-radius:6px;cursor:pointer;color:#065f46;font-size:12px;font-weight:700;min-height:36px;padding:5px 12px;">Aplică mesajul curent pe toate grupurile netrimise</button>
                 @if ($weekFilter !== '' && $weekFilter !== 'all')
                     <button type="button" wire:click="prepareSnackGroupsForWeek" style="background:#047857;border:1px solid #047857;border-radius:6px;cursor:pointer;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:5px 12px;">Pregătește grupuri pentru toate zilele</button>
                 @else

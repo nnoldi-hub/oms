@@ -1,0 +1,91 @@
+diff --git a/app/Filament/Pages/PlanSprijin.php b/app/Filament/Pages/PlanSprijin.php
+index df93780..fba7d11 100644
+--- a/app/Filament/Pages/PlanSprijin.php
++++ b/app/Filament/Pages/PlanSprijin.php
+@@ -302,6 +302,33 @@ public function regenerateSnackGroupMessage(): void
+         Notification::make()->title('Mesajul a fost regenerat pentru ziua aleasă.')->success()->send();
+     }
+ 
++    /**
++     * Pune textul curent din Sabloane mesaje pe toate grupurile netrimise
++     * din toate saptamanile. Grupurile marcate ca trimise nu se ating.
++     */
++    public function applyTemplateToUnsentGroups(): void
++    {
++        $this->authorizeSupportPlan();
++
++        $count = 0;
++
++        $this->scopedSnackGroupQuery()->whereNull('sent_at')->with('dailyMeal')->get()
++            ->each(function (SnackReminderGroup $group) use (&$count): void {
++                if ($group->dailyMeal === null) {
++                    return;
++                }
++
++                $group->update(['message' => app(SnackReminderMessageBuilder::class)->build($group->dailyMeal)]);
++                $count++;
++            });
++
++        if ($this->showSnackGroupForm && $this->snackGroupMeal !== null) {
++            $this->snackGroupMessage = app(SnackReminderMessageBuilder::class)->build($this->snackGroupMeal);
++        }
++
++        Notification::make()->title("Mesajul curent a fost aplicat pe {$count} grupuri netrimise.")->success()->send();
++    }
++
+     public function regenerateSnackGroupInvitation(): void
+     {
+         $this->authorizeSupportPlan();
+diff --git a/resources/views/filament/pages/plan-sprijin.blade.php b/resources/views/filament/pages/plan-sprijin.blade.php
+index af331ad..32e72bc 100644
+--- a/resources/views/filament/pages/plan-sprijin.blade.php
++++ b/resources/views/filament/pages/plan-sprijin.blade.php
+@@ -35,6 +35,7 @@
+                     <h2 style="font-size:14px;font-weight:800;margin:0;">Grupuri de gustări pe săptămâna aleasă</h2>
+                     <span style="color:#66756e;font-size:12px;">Câte un grup salvat pentru fiecare zi programată.</span>
+                 </div>
++                <button type="button" wire:click="applyTemplateToUnsentGroups" wire:confirm="Înlocuiești mesajul tuturor grupurilor netrimise cu textul curent din Șabloane mesaje? Modificările făcute manual pe aceste grupuri se pierd." style="background:#fff;border:1px solid #a7f3d0;border-radius:6px;cursor:pointer;color:#065f46;font-size:12px;font-weight:700;min-height:36px;padding:5px 12px;">Aplică mesajul curent pe toate grupurile netrimise</button>
+                 @if ($weekFilter !== '' && $weekFilter !== 'all')
+                     <button type="button" wire:click="prepareSnackGroupsForWeek" style="background:#047857;border:1px solid #047857;border-radius:6px;cursor:pointer;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:5px 12px;">Pregătește grupuri pentru toate zilele</button>
+                 @else
+diff --git a/tests/Feature/SabloaneMesajeTest.php b/tests/Feature/SabloaneMesajeTest.php
+index 42ca2e3..daaa128 100644
+--- a/tests/Feature/SabloaneMesajeTest.php
++++ b/tests/Feature/SabloaneMesajeTest.php
+@@ -2,9 +2,11 @@
+ 
+ namespace Tests\Feature;
+ 
++use App\Filament\Pages\PlanSprijin;
+ use App\Filament\Pages\SabloaneMesaje;
+ use App\Models\DailyMeal;
+ use App\Models\Donation;
++use App\Models\SnackReminderGroup;
+ use App\Models\User;
+ use App\Services\DonationThankYouBuilder;
+ use App\Services\MessageTemplates;
+@@ -83,4 +85,24 @@ class SabloaneMesajeTest extends TestCase
+         $this->assertStringContainsString('30 kg cartofi', $message);
+         $this->assertStringStartsWith('https://wa.me/40722123456?text=', $builder->whatsappUrl($donation, $message));
+     }
++
++    public function test_current_template_can_be_applied_to_all_unsent_groups(): void
++    {
++        $admin = User::factory()->create(['role' => 'admin']);
++        $mealA = DailyMeal::factory()->create(['meal_date' => '2026-12-21']);
++        $mealB = DailyMeal::factory()->create(['meal_date' => '2026-12-22']);
++        $mealC = DailyMeal::factory()->create(['meal_date' => '2026-12-23']);
++
++        $unsentA = SnackReminderGroup::create(['daily_meal_id' => $mealA->id, 'name' => 'A', 'message' => 'vechi A']);
++        $unsentB = SnackReminderGroup::create(['daily_meal_id' => $mealB->id, 'name' => 'B', 'message' => 'vechi B']);
++        $sent = SnackReminderGroup::create(['daily_meal_id' => $mealC->id, 'name' => 'C', 'message' => 'vechi C', 'sent_at' => now()]);
++
++        MessageTemplates::save(MessageTemplates::SNACK_GROUP, 'Mesaj nou');
++
++        Livewire::actingAs($admin)->test(PlanSprijin::class)->call('applyTemplateToUnsentGroups');
++
++        $this->assertSame('Mesaj nou', $unsentA->fresh()->message);
++        $this->assertSame('Mesaj nou', $unsentB->fresh()->message);
++        $this->assertSame('vechi C', $sent->fresh()->message);
++    }
+ }

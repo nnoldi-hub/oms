@@ -302,6 +302,33 @@ class PlanSprijin extends Page
         Notification::make()->title('Mesajul a fost regenerat pentru ziua aleasă.')->success()->send();
     }
 
+    /**
+     * Pune textul curent din Sabloane mesaje pe toate grupurile netrimise
+     * din toate saptamanile. Grupurile marcate ca trimise nu se ating.
+     */
+    public function applyTemplateToUnsentGroups(): void
+    {
+        $this->authorizeSupportPlan();
+
+        $count = 0;
+
+        $this->scopedSnackGroupQuery()->whereNull('sent_at')->with('dailyMeal')->get()
+            ->each(function (SnackReminderGroup $group) use (&$count): void {
+                if ($group->dailyMeal === null) {
+                    return;
+                }
+
+                $group->update(['message' => app(SnackReminderMessageBuilder::class)->build($group->dailyMeal)]);
+                $count++;
+            });
+
+        if ($this->showSnackGroupForm && $this->snackGroupMeal !== null) {
+            $this->snackGroupMessage = app(SnackReminderMessageBuilder::class)->build($this->snackGroupMeal);
+        }
+
+        Notification::make()->title("Mesajul curent a fost aplicat pe {$count} grupuri netrimise.")->success()->send();
+    }
+
     public function regenerateSnackGroupInvitation(): void
     {
         $this->authorizeSupportPlan();
