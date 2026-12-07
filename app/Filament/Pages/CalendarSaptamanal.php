@@ -16,6 +16,7 @@ use App\Models\WorkTeam;
 use App\Services\DailyMealCostCalculator;
 use App\Services\DailyMessageBuilder;
 use App\Services\DonationSummaryService;
+use App\Services\EmptyWeekReminder;
 use App\Services\MealChangeNotifier;
 use App\Services\MenuSchedulingValidator;
 use App\Services\MenuUsageInsight;
@@ -96,6 +97,9 @@ class CalendarSaptamanal extends Page
 
     /** @var array<int, string|null> */
     public array $actualCosts = [];
+
+    /** @var array<int, string>|null */
+    protected ?array $lastUsedDates = null;
 
     /** @var array<int, string|null> */
     public array $cateringSuppliers = [];
@@ -1181,10 +1185,37 @@ class CalendarSaptamanal extends Page
     public function getMenuOptionsProperty(): array
     {
         return [
-            'main' => Menu::query()->where('type', 'main')->where('is_active', true)->orderBy('name')->get(),
-            'soup' => Menu::query()->where('type', 'soup')->where('is_active', true)->orderBy('name')->get(),
-            'dessert' => Menu::query()->where('type', 'dessert')->where('is_active', true)->orderBy('name')->get(),
+            'main' => $this->menusByType('main'),
+            'soup' => $this->menusByType('soup'),
+            'dessert' => $this->menusByType('dessert'),
         ];
+    }
+
+    /**
+     * Retetele active ale unui tip: mai intai cele care nu au fost gatite niciodata,
+     * apoi cele nefolosite de cel mai mult timp, la sfarsit cele folosite recent.
+     *
+     * @return Collection<int, Menu>
+     */
+    private function menusByType(string $type): Collection
+    {
+        $this->lastUsedDates ??= app(MenuUsageInsight::class)->lastUsedDates();
+        $lastUsed = $this->lastUsedDates;
+
+        return Menu::query()
+            ->where('type', $type)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->each(function (Menu $menu) use ($lastUsed): void {
+                $date = $lastUsed[$menu->id] ?? null;
+                $menu->setAttribute('last_used_date', $date);
+                $menu->setAttribute('usage_label', $date === null
+                    ? ' · nu a mai fost gătită'
+                    : ' · ultima dată '.CarbonImmutable::parse($date)->format('d.m.Y'));
+            })
+            ->sortBy(fn (Menu $menu): string => ($menu->last_used_date ?? '0000-00-00').'|'.mb_strtolower($menu->name))
+            ->values();
     }
 
     /**
@@ -1192,11 +1223,101 @@ class CalendarSaptamanal extends Page
      */
     public function getActualMenuOptionsProperty(): array
     {
+        // Felul gatit efectiv ramane in ordine alfabetica (se cauta dupa nume).
         return [
             'main' => Menu::query()->where('type', 'main')->where('is_active', true)->orderBy('name')->get(),
             'soup' => Menu::query()->where('type', 'soup')->where('is_active', true)->orderBy('name')->get(),
             'dessert' => Menu::query()->where('type', 'dessert')->where('is_active', true)->orderBy('name')->get(),
         ];
+    }
+
+    /**
+     * Zile din saptamana selectata, de azi incolo, fara nicio reteta aleasa.
+     */
+    public function getMissingRecipeDaysProperty(): int
+    {
+        $week = $this->selectedWeek;
+
+        if ($week === null || ! $this->canSeeRecipeReminder($week)) {
+            return 0;
+        }
+
+        return app(EmptyWeekReminder::class)->daysWithoutRecipes($week)->count();
+    }
+
+    public function canSeeRecipeReminder(Week $week): bool
+    {
+        $user = auth()->user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        return $user->isAdmin() || ($user->isCoordinator() && CongregationAccess::cooksInWeek($user, $week));
+    }
+
+    /**
+     * Goleste retetele (fel principal, ciorba, desert) din toate zilele neinchise
+     * ale saptamanii, pastrand restul datelor. Zilele deja marcate ca gatite raman.
+     */
+    public function clearWeekMenus(): void
+    {
+        abort_unless(auth()->user()?->isAdmin() ?? false, 403);
+
+        $week = Week::query()->findOrFail((int) $this->weekId);
+        $cleared = 0;
+        $kept = 0;
+
+        foreach (DailyMeal::query()->where('week_id', $week->id)->get() as $meal) {
+            if ($meal->is_cooked) {
+                $kept++;
+
+                continue;
+            }
+
+            if ($meal->menu_id === null && $meal->soup_menu_id === null && $meal->dessert_menu_id === null) {
+                continue;
+            }
+
+            $meal->menu_id = null;
+            $meal->soup_menu_id = null;
+            $meal->dessert_menu_id = null;
+            $meal->save();
+            $cleared++;
+        }
+
+        $this->loadCalendarValues();
+
+        Notification::make()
+            ->title(sprintf('Rețetele au fost golite din %d zile.', $cleared))
+            ->body($kept > 0 ? sprintf('%d zile deja marcate ca gătite au rămas neschimbate.', $kept) : null)
+            ->success()
+            ->send();
+    }
+
+    /**
+     * Trimite acum o reamintire responsabilului (coordonatorul congregatiei care gateste).
+     */
+    public function remindResponsible(): void
+    {
+        abort_unless(auth()->user()?->isAdmin() ?? false, 403);
+
+        $week = Week::query()->findOrFail((int) $this->weekId);
+        $result = app(EmptyWeekReminder::class)->remind($week);
+
+        if ($result['missing'] === 0) {
+            Notification::make()->title('Toate zilele au rețete alese.')->success()->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('Reamintirea a fost trimisă.')
+            ->body(($result['fallback_to_admins']
+                ? 'Congregația nu are coordonator în aplicație; reamintirea a ajuns la administratori: '
+                : 'Destinatari: ').implode(', ', $result['recipients']).'.')
+            ->success()
+            ->send();
     }
 
     public function savePlannedMenu(int $mealId, string $type): void

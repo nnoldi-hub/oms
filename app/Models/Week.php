@@ -13,11 +13,11 @@ class Week extends Model
     /** @use HasFactory<WeekFactory> */
     use HasFactory;
 
-    protected $fillable = ['week_number', 'start_date', 'include_saturday', 'congregation_id'];
+    protected $fillable = ['week_number', 'start_date', 'include_saturday', 'congregation_id', 'recipes_reminded_at'];
 
     protected function casts(): array
     {
-        return ['start_date' => 'date', 'include_saturday' => 'boolean'];
+        return ['start_date' => 'date', 'include_saturday' => 'boolean', 'recipes_reminded_at' => 'datetime'];
     }
 
     /**

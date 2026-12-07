@@ -127,6 +127,45 @@ class MenuUsageInsight
      *
      * @return Collection<int, array{id: int, date: string, congregation: string}>
      */
+    /**
+     * Ultima data la care a fost folosita fiecare reteta (pana azi inclusiv), intr-o
+     * singura trecere: [menu_id => 'Y-m-d']. Retetele nefolosite nu apar.
+     *
+     * @return array<int, string>
+     */
+    public function lastUsedDates(?CarbonImmutable $until = null): array
+    {
+        $until ??= CarbonImmutable::today();
+        $dates = [];
+
+        $collect = function ($query, string $column) use (&$dates, $until): void {
+            $rows = $query
+                ->where('is_free_day', false)
+                ->whereNotNull($column)
+                ->whereDate('meal_date', '<=', $until->toDateString())
+                ->selectRaw($column.' as menu_ref, max(meal_date) as last_date')
+                ->groupBy($column)
+                ->get();
+
+            foreach ($rows as $row) {
+                $date = substr((string) $row->last_date, 0, 10);
+                $id = (int) $row->menu_ref;
+
+                if (! isset($dates[$id]) || $date > $dates[$id]) {
+                    $dates[$id] = $date;
+                }
+            }
+        };
+
+        foreach (['menu_id', 'soup_menu_id', 'dessert_menu_id'] as $column) {
+            $collect(DailyMeal::query(), $column);
+        }
+
+        $collect(DailyMeal::query()->where('is_cooked', true), 'actual_menu_id');
+
+        return $dates;
+    }
+
     private function menuUsages(int $menuId): Collection
     {
         if (isset($this->usagesCache[$menuId])) {

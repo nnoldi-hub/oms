@@ -154,6 +154,10 @@
                         <button class="oms-calendar__report oms-calendar__report--secondary" type="button" wire:click="openWeekChange('swap')">Interschimbă săptămâni</button>
                         <button class="oms-calendar__report oms-calendar__report--secondary" type="button" wire:click="openDeleteWeek({{ $this->selectedWeek->id }})">Șterge săptămâna</button>
                         <a class="oms-calendar__report oms-calendar__report--secondary" href="{{ route('filament.admin.pages.plan-sprijin', ['week' => $this->selectedWeek->id]) }}">Plan sprijin</a>
+                        <button class="oms-calendar__report oms-calendar__report--secondary" type="button" wire:click="clearWeekMenus" wire:confirm="Golești rețetele din toate zilele acestei săptămâni? Zilele deja marcate ca gătite rămân neschimbate.">Golește rețetele săptămânii</button>
+                        @if ($this->missingRecipeDays > 0)
+                            <button class="oms-calendar__report oms-calendar__report--secondary" type="button" wire:click="remindResponsible">Anunță responsabilul</button>
+                        @endif
                     @elseif (auth()->user()?->isCoordinator() && $this->canSeeWeekFinancials($this->selectedWeek))
                         <button class="oms-calendar__report oms-calendar__report--secondary" type="button" wire:click="openWeekChangeRequest">Cere schimbarea săptămânii</button>
                     @endif
@@ -188,6 +192,12 @@
                     @endif
                 </div>
             </div>
+
+            @if ($this->missingRecipeDays > 0)
+                <p style="background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;color:#78350f;font-size:13px;margin:8px 0;padding:8px 12px;">
+                    {{ $this->missingRecipeDays }} {{ $this->missingRecipeDays === 1 ? 'zi nu are' : 'zile nu au' }} rețete alese în această săptămână. Alege felurile la care v-ați gândit să gătiți.
+                </p>
+            @endif
 
             <div class="oms-calendar__grid">
                 @foreach ($this->selectedWeek->dailyMeals as $dailyMeal)
@@ -250,7 +260,7 @@
                                             <select class="oms-card__select" wire:model.live="{{ $property }}.{{ $dailyMeal->id }}">
                                                 <option value="">- neales -</option>
                                                 @foreach ($options as $option)
-                                                    <option value="{{ $option->id }}">{{ $option->name }}{{ $option->is_reviewed ? '' : ' (noua, de verificat)' }}</option>
+                                                    <option value="{{ $option->id }}">{{ $option->name }}{{ $option->usage_label }}{{ $option->is_reviewed ? '' : ' (noua, de verificat)' }}</option>
                                                 @endforeach
                                             </select>
                                             <button class="oms-card__mini oms-card__mini--save" type="button" title="Salveaza" wire:click="savePlannedMenu({{ $dailyMeal->id }}, '{{ $type }}')">✓</button>
