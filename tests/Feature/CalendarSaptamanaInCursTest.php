@@ -45,9 +45,9 @@ class CalendarSaptamanaInCursTest extends TestCase
 
         $message = $builder->build($meal);
 
-        $this->assertStringStartsWith('Bună, dragi frați.', $message);
-        $this->assertStringContainsString('lista transmisă anterior era orientativă', $message);
-        $this->assertStringContainsString('Adu ce dorești', $message);
+        $this->assertStringStartsWith('Bună, dragi frați,', $message);
+        $this->assertStringContainsString('nu există cerințe sau așteptări', $message);
+        $this->assertStringContainsString('din proprie inițiativă', $message);
         $this->assertStringNotContainsString('Sărate:', $message);
 
         $this->assertStringContainsString('Sărate:', $builder->buildInvitation($meal));

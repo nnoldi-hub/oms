@@ -33,30 +33,24 @@ class SnackReminderMessageBuilder
 
     /**
      * Mesajul implicit trimis grupurilor care aduc gustari: clarifica ca lista
-     * este orientativa si ca fiecare contribuie liber. Nu depinde de ziua aleasa.
+     * nu are cerinte si ca fiecare contribuie liber. Nu depinde de ziua aleasa.
      *
      * @param  array<string, mixed>  $values
      */
     public function build(DailyMeal $meal, array $values = []): string
     {
         return implode("\n", [
-            'Bună, dragi frați.',
+            'Bună, dragi frați,',
             '',
-            'Pentru evitarea unei neînțelegeri, lista transmisă anterior era orientativă, nu o listă de cumpărături și nici o solicitare de a aduce anumite produse.',
+            'În legătură cu organizarea pauzelor de cafea și ceai și, dacă cineva dorește, chiar și a mesei de prânz, dorim să subliniem că nu există cerințe sau așteptări privind anumite produse ori anumite cantități.',
             '',
-            'Ideea este doar să existe câteva gustări simple pentru pauzele de cafea și ceai.',
+            'Fiecare congregație, familie sau frate poate contribui după posibilități și după cum îi este la inimă. Unii poate vor dori să aducă fructe, gustări dulci sau sărate, alții poate vor pregăti prăjituri de casă, iar alții ar putea contribui în alte moduri. Orice ajutor este binevenit și apreciat.',
             '',
-            'Gândiți-vă la situația în care sunteți invitați la cineva și întrebați: „Ce să aduc?”. De multe ori răspunsul este: „Adu ce dorești”.',
+            'Important este ca tot ceea ce se face să fie din proprie inițiativă, cu bucurie și din dorința de a sprijini proiectul, fără ca cineva să se simtă obligat să aducă ceva anume sau într-o anumită cantitate.',
             '',
-            'Lista a fost oferită doar pentru a da câteva exemple de gustări care s-ar încadra în categoriile dulce, sărat sau fructe.',
+            'De asemenea, pentru acest scop nu se urmărește adoptarea unei rezoluții și nu se vor folosi fonduri provenite din donațiile congregației.',
             '',
-            'Fiecare congregație, familie sau frate poate alege liber cu ce dorește să contribuie, după posibilități și după cum îi este la inimă.',
-            '',
-            'De asemenea, nu se dorește adoptarea unor rezoluții și nici folosirea fondurilor provenite din donațiile congregației pentru acest scop.',
-            '',
-            'Dacă cineva dorește și poate să contribuie cu ceva pentru gustări, acest lucru este foarte apreciat și de mare ajutor.',
-            '',
-            'Vă mulțumim pentru spiritul vostru de cooperare și pentru sprijinul acordat acestui proiect teocratic.',
+            'Vă mulțumim pentru spiritul vostru de cooperare, generozitate și sprijinul acordat acestui proiect teocratic.',
         ]);
     }
 

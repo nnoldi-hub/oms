@@ -439,7 +439,7 @@ class PlanSprijinTest extends TestCase
             ->set('snackGroupMealId', $secondMeal->id)
             ->assertSet('snackGroupName', 'Grup gustări · mar 15.12.2026')
             // Mesajul implicit nu mai listeaza congregatiile zilei; ele raman selectate in formular.
-            ->assertSee('Bună, dragi frați.')
+            ->assertSee('Bună, dragi frați,')
             ->assertSee('Congregatia Alpha')
             ->assertSee('Congregatia Beta')
             ->assertSee('Congregatia Gamma');
