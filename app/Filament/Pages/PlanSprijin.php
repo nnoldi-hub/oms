@@ -312,7 +312,7 @@ class PlanSprijin extends Page
 
         $count = 0;
 
-        $this->scopedSnackGroupQuery()->whereNull('sent_at')->with('dailyMeal')->get()
+        SnackReminderGroup::query()->whereNull('sent_at')->with('dailyMeal')->get()
             ->each(function (SnackReminderGroup $group) use (&$count): void {
                 if ($group->dailyMeal === null) {
                     return;
