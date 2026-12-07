@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\DailyMeal;
 use App\Models\MenuSuggestion;
 use App\Models\Week;
+use App\Services\SuggestionNotifier;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -137,12 +138,14 @@ class MeniuEchipa extends Page
             return;
         }
 
-        MenuSuggestion::create([
+        $suggestion = MenuSuggestion::create([
             'daily_meal_id' => $meal->id,
             'user_id' => auth()->id(),
             'body' => trim($this->suggestionText),
             'status' => MenuSuggestion::STATUS_PENDING,
         ]);
+
+        app(SuggestionNotifier::class)->notifyNew($suggestion);
 
         $this->cancelSuggestion();
 

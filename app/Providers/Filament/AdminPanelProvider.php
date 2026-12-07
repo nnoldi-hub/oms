@@ -8,6 +8,7 @@ use App\Filament\Widgets\RecentMealChanges;
 use App\Filament\Widgets\SupplyStatsOverview;
 use App\Filament\Widgets\TomorrowMealOverview;
 use App\Filament\Widgets\TomorrowMessageWidget;
+use App\Filament\Widgets\SugestiiInAsteptare;
 use App\Filament\Widgets\WeeklyScheduleSummary;
 use App\Models\Menu;
 use Filament\Http\Middleware\Authenticate;
@@ -79,6 +80,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
+                SugestiiInAsteptare::class,
                 WeeklyScheduleSummary::class,
                 TomorrowMealOverview::class,
                 TomorrowMessageWidget::class,

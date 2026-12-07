@@ -130,6 +130,7 @@
                 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
                     <button type="button" wire:click="saveSnackGroup" style="background:#047857;border:1px solid #047857;border-radius:6px;cursor:pointer;color:#fff;font-size:12px;font-weight:700;min-height:38px;padding:6px 14px;">Salvează grupul</button>
                     <button type="button" wire:click="regenerateSnackGroupMessage" style="background:#fff;border:1px solid #a7f3d0;border-radius:6px;cursor:pointer;color:#065f46;font-size:12px;font-weight:700;min-height:38px;padding:6px 14px;">Regenerează mesajul pentru această zi</button>
+                    <button type="button" wire:click="regenerateSnackGroupInvitation" style="background:#fff;border:1px solid #a7f3d0;border-radius:6px;cursor:pointer;color:#065f46;font-size:12px;font-weight:700;min-height:38px;padding:6px 14px;">Mesaj cu detaliile zilei (dată, loc, oră)</button>
                     <button type="button" wire:click="closeSnackGroupForm" style="background:#fff;border:1px solid #d8e0dc;border-radius:6px;cursor:pointer;font-size:12px;font-weight:700;min-height:38px;padding:6px 14px;">Anulează</button>
                     <span style="color:#66756e;font-size:12px;">Mesajul salvat rămâne în aplicație și poate fi copiat sau trimis ulterior.</span>
                 </div>

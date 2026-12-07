@@ -302,6 +302,28 @@ class PlanSprijin extends Page
         Notification::make()->title('Mesajul a fost regenerat pentru ziua aleasă.')->success()->send();
     }
 
+    public function regenerateSnackGroupInvitation(): void
+    {
+        $this->authorizeSupportPlan();
+
+        $meal = $this->snackGroupMeal;
+
+        if ($meal === null) {
+            return;
+        }
+
+        $this->snackGroupMessage = app(SnackReminderMessageBuilder::class)->buildInvitation($meal, [
+            'volunteers_count' => $this->snackGroupVolunteers,
+            'delivery_time' => $this->snackGroupDeliveryTime,
+            'location' => $this->snackGroupLocation,
+            'sender_name' => $this->snackGroupSenderName,
+            'sender_congregation' => $this->snackGroupSenderCongregation,
+            'congregation_names' => $this->selectedSnackCongregationNames(),
+        ]);
+
+        Notification::make()->title('Mesajul cu detaliile zilei a fost generat.')->success()->send();
+    }
+
     public function saveSnackGroup(): void
     {
         $this->authorizeSupportPlan();

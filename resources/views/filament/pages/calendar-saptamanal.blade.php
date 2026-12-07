@@ -106,10 +106,13 @@
             <div class="oms-calendar__selector">
                 <label for="calendar-week">Alege saptamana</label>
                 <select id="calendar-week" wire:model.live="weekId">
-                    @foreach ($this->weeks as $week)
+                    @foreach ($this->visibleWeeks as $week)
                         <option value="{{ $week->id }}">Saptamana {{ $week->week_number }}: {{ $week->start_date->format('d.m') }} - {{ $week->start_date->addDays(4)->format('d.m.Y') }}</option>
                     @endforeach
                 </select>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px;">
+                    <input type="checkbox" wire:model.live="showPastWeeks"> Arată și săptămânile trecute
+                </label>
                 @if (auth()->user()?->isAdmin())
                     <button class="oms-calendar__report oms-calendar__report--secondary" type="button" wire:click="openCreateWeek" style="margin-top:6px;">Saptamana noua</button>
                 @endif
@@ -122,6 +125,12 @@
                 'selectedWeekId' => $this->weekId,
                 'hint' => 'Săptămâna în curs și următoarea · zilele se calculează din program',
             ])
+        @endif
+
+        @if ($this->pendingSuggestionsCount > 0)
+            <a href="{{ \App\Filament\Pages\SugestiiEchipa::getUrl(panel: 'admin') }}" style="display:block;background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;color:#991b1b;font-size:13px;font-weight:700;margin:8px 0;padding:8px 12px;text-decoration:none;">
+                {{ $this->pendingSuggestionsCount }} {{ $this->pendingSuggestionsCount === 1 ? 'sugestie de la echipă așteaptă' : 'sugestii de la echipă așteaptă' }} răspuns. Vezi și răspunde →
+            </a>
         @endif
 
         @if ($this->selectedWeek)

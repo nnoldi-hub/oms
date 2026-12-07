@@ -8,6 +8,7 @@ use App\Models\DailyMeal;
 use App\Models\Donation;
 use App\Models\FoodFundTransaction;
 use App\Models\Menu;
+use App\Models\MenuSuggestion;
 use App\Models\SupplyContribution;
 use App\Models\Volunteer;
 use App\Models\Week;
@@ -232,10 +233,48 @@ class CalendarSaptamanal extends Page
 
     public string $dayChangeReason = '';
 
+    public bool $showPastWeeks = false;
+
     public function mount(): void
     {
-        $this->weekId = $this->weeks->first()?->id;
+        $this->weekId = $this->defaultWeekId();
         $this->loadCalendarValues();
+    }
+
+    /**
+     * Saptamana in curs; daca nu exista, prima viitoare; altfel prima din lista.
+     */
+    private function defaultWeekId(): ?int
+    {
+        $today = CarbonImmutable::today();
+        $weeks = $this->weeks;
+
+        $current = $weeks->first(fn (Week $week): bool => $week->start_date->lte($today) && $week->start_date->addDays(6)->gte($today));
+        $upcoming = $weeks
+            ->filter(fn (Week $week): bool => $week->start_date->gt($today))
+            ->sortBy('start_date')
+            ->first();
+
+        return ($current ?? $upcoming ?? $weeks->first())?->id;
+    }
+
+    /**
+     * Saptamanile din selector: cea in curs si cele viitoare. Cele trecute apar
+     * doar la cerere, cu exceptia celei selectate acum.
+     *
+     * @return Collection<int, Week>
+     */
+    public function getVisibleWeeksProperty(): Collection
+    {
+        if ($this->showPastWeeks) {
+            return $this->weeks;
+        }
+
+        $today = CarbonImmutable::today();
+
+        return $this->weeks
+            ->filter(fn (Week $week): bool => $week->start_date->addDays(6)->gte($today) || $week->id === $this->weekId)
+            ->values();
     }
 
     public function updatedWeekId(): void
@@ -1243,6 +1282,17 @@ class CalendarSaptamanal extends Page
         }
 
         return app(EmptyWeekReminder::class)->daysWithoutRecipes($week)->count();
+    }
+
+    public function getPendingSuggestionsCountProperty(): int
+    {
+        $user = auth()->user();
+
+        if ($user === null || ! SugestiiEchipa::canAccess()) {
+            return 0;
+        }
+
+        return MenuSuggestion::query()->visibleTo($user)->pending()->count();
     }
 
     public function canSeeRecipeReminder(Week $week): bool

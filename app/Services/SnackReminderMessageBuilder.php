@@ -32,9 +32,41 @@ class SnackReminderMessageBuilder
     }
 
     /**
+     * Mesajul implicit trimis grupurilor care aduc gustari: clarifica ca lista
+     * este orientativa si ca fiecare contribuie liber. Nu depinde de ziua aleasa.
+     *
      * @param  array<string, mixed>  $values
      */
     public function build(DailyMeal $meal, array $values = []): string
+    {
+        return implode("\n", [
+            'Bună, dragi frați.',
+            '',
+            'Pentru evitarea unei neînțelegeri, lista transmisă anterior era orientativă, nu o listă de cumpărături și nici o solicitare de a aduce anumite produse.',
+            '',
+            'Ideea este doar să existe câteva gustări simple pentru pauzele de cafea și ceai.',
+            '',
+            'Gândiți-vă la situația în care sunteți invitați la cineva și întrebați: „Ce să aduc?”. De multe ori răspunsul este: „Adu ce dorești”.',
+            '',
+            'Lista a fost oferită doar pentru a da câteva exemple de gustări care s-ar încadra în categoriile dulce, sărat sau fructe.',
+            '',
+            'Fiecare congregație, familie sau frate poate alege liber cu ce dorește să contribuie, după posibilități și după cum îi este la inimă.',
+            '',
+            'De asemenea, nu se dorește adoptarea unor rezoluții și nici folosirea fondurilor provenite din donațiile congregației pentru acest scop.',
+            '',
+            'Dacă cineva dorește și poate să contribuie cu ceva pentru gustări, acest lucru este foarte apreciat și de mare ajutor.',
+            '',
+            'Vă mulțumim pentru spiritul vostru de cooperare și pentru sprijinul acordat acestui proiect teocratic.',
+        ]);
+    }
+
+    /**
+     * Invitatia initiala, cu ziua, locul, ora si lista de exemple. Ramane disponibila
+     * din Plan sprijin pentru zilele in care vrei sa trimiti detaliile.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function buildInvitation(DailyMeal $meal, array $values = []): string
     {
         $volunteers = max(0, (int) ($values['volunteers_count'] ?? $meal->portions()));
         $time = trim((string) ($values['delivery_time'] ?? self::DEFAULT_DELIVERY_TIME)) ?: self::DEFAULT_DELIVERY_TIME;

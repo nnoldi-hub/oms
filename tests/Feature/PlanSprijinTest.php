@@ -338,7 +338,8 @@ class PlanSprijinTest extends TestCase
             ->assertSee('Congregatia Alpha, Congregatia Beta, Congregatia Gamma')
             ->assertSee('14.12.2026')
             ->assertSee('09:30')
-            ->assertSee('bld. 1 Decembrie 1918')
+            // Locul implicit nu mai apare in mesajul nou, dar ramane precompletat in formular.
+            ->assertSet('snackGroupLocation', 'sala de pe bld. 1 Decembrie 1918')
             ->set('snackGroupName', 'Grup gustări 14.12')
             ->set('snackGroupVolunteers', '35')
             ->set('snackGroupMessage', "Mesaj editat pentru ziua de 14.12.2026.\nSărate și dulci până la 09:30.")
@@ -437,7 +438,11 @@ class PlanSprijinTest extends TestCase
             ->assertSee('Grup gustări · mar 15.12.2026')
             ->set('snackGroupMealId', $secondMeal->id)
             ->assertSet('snackGroupName', 'Grup gustări · mar 15.12.2026')
-            ->assertSee('Pentru această zi sunt programate congregațiile: Congregatia Alpha, Congregatia Beta, Congregatia Gamma.');
+            // Mesajul implicit nu mai listeaza congregatiile zilei; ele raman selectate in formular.
+            ->assertSee('Bună, dragi frați.')
+            ->assertSee('Congregatia Alpha')
+            ->assertSee('Congregatia Beta')
+            ->assertSee('Congregatia Gamma');
 
         $this->assertSame(2, SnackReminderGroup::query()->count());
         $this->assertDatabaseHas('snack_reminder_groups', [

@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\MenuSuggestion;
+use App\Services\SuggestionNotifier;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -32,7 +33,10 @@ class SugestiiEchipa extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->isAdmin() ?? false;
+        $user = auth()->user();
+
+        return ($user?->isAdmin() ?? false)
+            || (($user?->isCoordinator() ?? false) && $user->congregation_id !== null);
     }
 
     public static function getNavigationBadge(): ?string
@@ -41,15 +45,21 @@ class SugestiiEchipa extends Page
             return null;
         }
 
-        $count = MenuSuggestion::query()->where('status', MenuSuggestion::STATUS_PENDING)->count();
+        $count = MenuSuggestion::query()->visibleTo(auth()->user())->pending()->count();
 
         return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'danger';
     }
 
     /** @return Collection<int, MenuSuggestion> */
     public function getSuggestionsProperty(): Collection
     {
         return MenuSuggestion::query()
+            ->visibleTo(auth()->user())
             ->with(['dailyMeal.menu', 'dailyMeal.cookingCongregation', 'user', 'resolver'])
             ->orderByRaw("case when status = 'pending' then 0 else 1 end")
             ->orderByDesc('created_at')
@@ -71,7 +81,9 @@ class SugestiiEchipa extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $suggestion = MenuSuggestion::query()->findOrFail($id);
+        $suggestion = MenuSuggestion::query()->visibleTo(auth()->user())->find($id);
+        abort_if($suggestion === null, 403);
+
         $suggestion->update([
             'status' => $status,
             'resolved_by' => auth()->id(),
@@ -81,6 +93,8 @@ class SugestiiEchipa extends Page
 
         $this->resolvingId = null;
         $this->resolutionNote = '';
+
+        app(SuggestionNotifier::class)->notifyAnswered($suggestion->fresh(['user']));
 
         Notification::make()->title($message)->success()->send();
     }
