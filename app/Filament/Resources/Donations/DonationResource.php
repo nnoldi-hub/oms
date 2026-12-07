@@ -9,6 +9,7 @@ use App\Filament\Resources\FoodFundTransactions\FoodFundTransactionResource;
 use App\Models\Congregation;
 use App\Models\DailyMeal;
 use App\Models\Donation;
+use App\Services\DonationThankYouBuilder;
 use App\Support\CongregationAccess;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -169,6 +170,23 @@ class DonationResource extends Resource
                     && (float) $record->amount_ron > 0
                     && (auth()->user()?->canManageCongregationFunds() ?? false))
                 ->url(fn (Donation $record): string => FoodFundTransactionResource::getUrl('create', ['donation_id' => $record->id])),
+            Action::make('thank')
+                ->label('Mesaj de mulțumire')
+                ->icon(Heroicon::OutlinedHeart)
+                ->color('warning')
+                ->visible(fn (Donation $record): bool => in_array($record->status, [Donation::STATUS_RECEIVED, Donation::STATUS_USED], true)
+                    && (auth()->user()?->canManageContributions() ?? false))
+                ->modalHeading('Mesaj de mulțumire')
+                ->modalDescription('Poți modifica textul înainte de trimitere. Șablonul implicit se editează din Șabloane mesaje.')
+                ->fillForm(fn (Donation $record): array => ['message' => app(DonationThankYouBuilder::class)->build($record)])
+                ->form([
+                    Textarea::make('message')->label('Mesaj')->rows(12)->required(),
+                ])
+                ->modalSubmitActionLabel('Deschide WhatsApp')
+                ->action(function (Donation $record, array $data, $livewire): void {
+                    $url = app(DonationThankYouBuilder::class)->whatsappUrl($record, (string) $data['message']);
+                    $livewire->js('window.open('.json_encode($url).', "_blank")');
+                }),
             EditAction::make(),
             DeleteAction::make(),
         ]);

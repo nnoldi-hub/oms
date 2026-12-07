@@ -39,19 +39,7 @@ class SnackReminderMessageBuilder
      */
     public function build(DailyMeal $meal, array $values = []): string
     {
-        return implode("\n", [
-            'Bună, dragi frați,',
-            '',
-            'În legătură cu organizarea pauzelor de cafea și ceai și, dacă cineva dorește, chiar și a mesei de prânz, dorim să subliniem că nu există cerințe sau așteptări privind anumite produse ori anumite cantități.',
-            '',
-            'Fiecare congregație, familie sau frate poate contribui după posibilități și după cum îi este la inimă. Unii poate vor dori să aducă fructe, gustări dulci sau sărate, alții poate vor pregăti prăjituri de casă, iar alții ar putea contribui în alte moduri. Orice ajutor este binevenit și apreciat.',
-            '',
-            'Important este ca tot ceea ce se face să fie din proprie inițiativă, cu bucurie și din dorința de a sprijini proiectul, fără ca cineva să se simtă obligat să aducă ceva anume sau într-o anumită cantitate.',
-            '',
-            'De asemenea, pentru acest scop nu se urmărește adoptarea unei rezoluții și nu se vor folosi fonduri provenite din donațiile congregației.',
-            '',
-            'Vă mulțumim pentru spiritul vostru de cooperare, generozitate și sprijinul acordat acestui proiect teocratic.',
-        ]);
+        return MessageTemplates::get(MessageTemplates::SNACK_GROUP);
     }
 
     /**
