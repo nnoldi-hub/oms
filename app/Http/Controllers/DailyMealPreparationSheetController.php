@@ -23,6 +23,11 @@ class DailyMealPreparationSheetController extends Controller
 
         $dailyMeal->load(['congregation', 'contributingCongregations', 'menu', 'soupMenu', 'dessertMenu', 'volunteers']);
 
+        $selectedPeople = request()->integer('people');
+        if ($selectedPeople > 0) {
+            $dailyMeal->confirmed_people = $selectedPeople;
+        }
+
         $roles = collect($messageBuilder->rolesFor($dailyMeal))
             ->map(fn (array $people, string $role): array => [
                 'label' => DailyMessageBuilder::roleLabel($role),
@@ -40,6 +45,7 @@ class DailyMealPreparationSheetController extends Controller
             'uncoveredRoles' => collect($messageBuilder->uncoveredRoleList($dailyMeal))
                 ->map(fn (string $role): string => DailyMessageBuilder::roleLabel($role))
                 ->all(),
+            'selectedPeople' => $selectedPeople > 0 ? $selectedPeople : null,
         ]);
     }
 }

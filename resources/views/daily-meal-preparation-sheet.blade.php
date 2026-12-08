@@ -59,17 +59,31 @@
 </head>
 <body>
     <main>
-        <header>
-            <p class="kicker">Organizare masă pentru șantier - fișă de pregătire</p>
-            <h1>{{ $dailyMeal->meal_date->translatedFormat('l, j F Y') }}</h1>
+                <header>
+            <p class="kicker">Organizare masa pentru ?antier - fi?a de pregatire</p>
+            <h1>{{ $dailyMeal->meal_date->translatedFormat(''l, j F Y'') }}</h1>
             <p class="meta">
-                <strong>Congregații:</strong> {{ $dailyMeal->contributingCongregationNames() ?: 'Nealocată' }}<br>
-                <strong>Porții de pregătit:</strong> {{ $cooked }}@if ($reserve > 0) ({{ $people }} persoane + {{ $reserve }} rezervă)@endif<br>
-                <strong>Ora de livrare pe șantier:</strong> {{ filled($dailyMeal->delivery_time) ? $dailyMeal->delivery_time : 'de stabilit' }}
+                <strong>Congrega?ii:</strong> {{ $dailyMeal->contributingCongregationNames() ?: ''Nealocata'' }}<br>
+                <strong>Por?ii de pregatit:</strong> {{ $cooked }}@if ($reserve > 0) ({{ $people }} persoane + {{ $reserve }} rezerva)@endif<br>
+                <strong>Ora de livrare pe ?antier:</strong> {{ filled($dailyMeal->delivery_time) ? $dailyMeal->delivery_time : ''de stabilit'' }}
             </p>
-            <button class="print" type="button" onclick="window.print()">Printează fișa zilei</button>
+            <form method="get" style="margin-top:14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                @if ($showCosts)
+                    <input type="hidden" name="costs" value="1">
+                @endif
+                <label for="people" style="font-size:.9rem; font-weight:700;">Verifica cantita?ile pentru nr. persoane:</label>
+                <input id="people" name="people" type="number" min="1" max="5000" value="{{ $selectedPeople ?? $people }}" style="width:110px; padding:8px; border:1px solid #b9c8bf; border-radius:6px;">
+                <button class="print" type="submit" style="margin-top:0;">Calculeaza</button>
+                @if ($selectedPeople)
+                    <a class="toggle" href="{{ request()->fullUrlWithoutQuery([''people'']) }}" style="margin:0;">Revino la plan</a>
+                @endif
+            </form>
+            @if ($selectedPeople)
+                <p class="notice" style="margin-top:12px;">Lista este recalculata temporar pentru <strong>{{ $selectedPeople }}</strong> persoane (nu modifica planul salvat).</p>
+            @endif
+            <button class="print" type="button" onclick="window.print()">Printeaza fi?a zilei</button>
             @auth
-                <a class="toggle" href="{{ request()->fullUrlWithQuery(['costs' => $showCosts ? null : 1]) }}">{{ $showCosts ? 'Ascunde costurile' : 'Arată costurile' }}</a>
+                <a class="toggle" href="{{ request()->fullUrlWithQuery([''costs'' => $showCosts ? null : 1]) }}">{{ $showCosts ? ''Ascunde costurile'' : ''Arata costurile'' }}</a>
             @endauth
         </header>
 

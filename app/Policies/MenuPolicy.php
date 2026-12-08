@@ -32,7 +32,8 @@ class MenuPolicy
             return true;
         }
 
-        return $user->isCoordinator() && $menu->isEditableByCoordinator($user);
+        // Coordonatorii congregatiilor care gatesc pot edita retetele.
+        return $user->isCoordinator() && \App\Support\CongregationAccess::cooksAnywhere($user);
     }
 
     public function delete(User $user, Menu $menu): bool
