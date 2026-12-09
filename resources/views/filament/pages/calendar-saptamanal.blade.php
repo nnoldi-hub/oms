@@ -256,12 +256,15 @@
                             @elseif ($this->canChangeContribution($dailyMeal) && ! auth()->user()?->isAdmin())
                                 <button class="oms-card__mini" type="button" wire:click="openDayChange({{ $dailyMeal->id }}, 'replace')">Schimba contributia mea</button>
                             @endif
-                            @php($mealSections = [
+                                                        @php($mealSections = [
                                 ['main', 'Fel principal', 'plannedMenus', $this->menuOptions['main']],
                                 ['soup', 'Ciorba', 'plannedSoups', $this->menuOptions['soup']],
                                 ['dessert', 'Desert / gustare', 'plannedDesserts', $this->menuOptions['dessert']],
                             ])
                             @foreach ($mealSections as [$type, $label, $property, $options])
+                                @php($selectedId = $this->{$property}[$dailyMeal->id] ?? null)
+                                @php($selectedOption = $selectedId ? $options->firstWhere('id', (int) $selectedId) : null)
+                                @php($selectedStats = $selectedOption?->planning_stats ?? null)
                                 <div class="oms-card__meal oms-card__meal--{{ $type }}">
                                     <p class="oms-card__label">{{ $label }}</p>
                                     @if ($canPlan)
@@ -269,15 +272,34 @@
                                             <select class="oms-card__select" wire:model.live="{{ $property }}.{{ $dailyMeal->id }}">
                                                 <option value="">- neales -</option>
                                                 @foreach ($options as $option)
-                                                    <option value="{{ $option->id }}">{{ $option->name }}{{ $option->usage_label }}{{ $option->is_reviewed ? '' : ' (noua, de verificat)' }}</option>
+                                                    @php($color = $option->usage_color ?? 'green')
+                                                    @php($prefix = $color === 'red' ? '?? ' : ($color === 'yellow' ? '?? ' : '?? '))
+                                                    <option value="{{ $option->id }}">{{ $prefix }}{{ $option->name }} ({{ $option->planning_stats['label'] ?? $option->usage_label }}){{ $option->is_reviewed ? '' : ' [noua, de verificat]' }}</option>
                                                 @endforeach
                                             </select>
-                                            <button class="oms-card__mini oms-card__mini--save" type="button" title="Salveaza" wire:click="savePlannedMenu({{ $dailyMeal->id }}, '{{ $type }}')">✓</button>
+                                            <button class="oms-card__mini oms-card__mini--save" type="button" title="Salveaza" wire:click="savePlannedMenu({{ $dailyMeal->id }}, '{{ $type }}')">?</button>
                                             <button class="oms-card__mini oms-card__mini--new" type="button" title="Fel nou" wire:click="openNewDish({{ $dailyMeal->id }}, '{{ $type }}')">+ nou</button>
                                         </div>
+                                        @if ($selectedStats)
+                                            @php($dot = ($selectedStats['color'] ?? 'green') === 'red' ? '??' : (($selectedStats['color'] ?? 'green') === 'yellow' ? '??' : '??'))
+                                            <p class="oms-card__meta" style="margin-top:4px;font-size:12px;line-height:1.35;color:#475569;">
+                                                {{ $dot }} {{ $selectedStats['label'] ?? '' }}
+                                                @if (($selectedStats['usage_count'] ?? 0) > 0)
+                                                    ? {{ $selectedStats['usage_count'] }} aparitii
+                                                @endif
+                                                @if (($selectedStats['future_count'] ?? 0) > 0)
+                                                    ? planificata in viitor: {{ $selectedStats['future_count'] }}
+                                                @endif
+                                            </p>
+                                        @endif
+                                        @foreach (($this->menuSelectionWarnings[$dailyMeal->id] ?? []) as $warn)
+                                            @if (($warn['type'] ?? null) === $type)
+                                                <p class="oms-card__meta" style="margin-top:4px;font-size:12px;line-height:1.35;{{ ($warn['tone'] ?? '') === 'red' ? 'color:#b91c1c;font-weight:600;' : 'color:#b45309;' }}">{{ $warn['message'] }}</p>
+                                            @endif
+                                        @endforeach
                                     @else
                                         @php($selectedMenu = $dailyMeal->{['main' => 'menu', 'soup' => 'soupMenu', 'dessert' => 'dessertMenu'][$type]})
-                                        <p class="oms-card__value">{{ $selectedMenu?->name ?? '-' }}@if ($selectedMenu && ! $selectedMenu->is_reviewed) · nouă, de verificat @endif</p>
+                                        <p class="oms-card__value">{{ $selectedMenu?->name ?? '-' }}@if ($selectedMenu && ! $selectedMenu->is_reviewed)  noua, de verificat @endif</p>
                                     @endif
                                 </div>
                             @endforeach
@@ -307,6 +329,21 @@
                                     <strong>Atentie in urmatoarele 3 zile:</strong>
                                     roluri neacoperite - {{ $this->upcomingWarnings[$dailyMeal->id] }}.
                                 </div>
+                            @endif
+
+                            @php($recentHistory = $this->recentMenuHistory[$dailyMeal->id] ?? [])
+                            @if ($recentHistory !== [])
+                                <details class="oms-card__meta" style="margin-top:8px;">
+                                    <summary style="cursor:pointer;font-size:12px;color:#334155;font-weight:600;">Istoric meniu (ultimele 3)</summary>
+                                    <div style="margin-top:6px;display:grid;gap:4px;font-size:12px;color:#475569;">
+                                        @foreach ($recentHistory as $item)
+                                            <div style="padding:6px 8px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+                                                <strong>Saptamana {{ $item['week'] ?? '-' }}</strong> ? {{ $item['date'] }}
+                                                <div>{{ collect([$item['main'] ?? null, $item['soup'] ?? null, $item['dessert'] ?? null])->filter()->implode(' + ') ?: 'Fara meniu salvat' }}</div>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </details>
                             @endif
                         </div>
                         <footer class="oms-card__footer">
@@ -489,7 +526,32 @@
                             @if ($this->canViewFullMeal($dailyMeal))
                                 <a class="oms-card__print" href="{{ route('daily-meal-preparation-sheets.show', $dailyMeal) }}" target="_blank">Printeaza ziua</a>
                             @endif
-                            @if (auth()->user()?->isAdmin())
+                                        @if ($this->selectedWeek && $this->canSeeRecipeReminder($this->selectedWeek) && $this->recommendedMainMenus !== [])
+                <div class="oms-card" style="margin-bottom:16px;">
+                    <div class="oms-card__header">
+                        <div>
+                            <p class="oms-card__label">Recomandari pentru diversitate (fel principal)</p>
+                            <p class="oms-card__meta">Top 5 retete neplanificate in viitor, cu prioritate pentru cele nefolosite recent.</p>
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:0 16px 16px;">
+                        @foreach ($this->recommendedMainMenus as $rec)
+                            @php($dot = $rec['color'] === 'red' ? '??' : ($rec['color'] === 'yellow' ? '??' : '??'))
+                            <div style="border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px;background:#fff;">
+                                <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">{{ $dot }} {{ $rec['name'] }}</div>
+                                <div style="font-size:12px;color:#475569;line-height:1.4;">
+                                    {{ $rec['label'] }}
+                                    @if (($rec['future_count'] ?? 0) > 0)
+                                        <br>Planificata in viitor: {{ $rec['future_count'] }}
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+@if (auth()->user()?->isAdmin())
                                 <div class="oms-card__actions">
                                     <button class="oms-card__action" type="button" wire:click="openMoveDay({{ $dailyMeal->id }})">Mută ziua</button>
                                     <button class="oms-card__action" type="button" wire:click="openFreeDay({{ $dailyMeal->id }})">Zi liberă</button>

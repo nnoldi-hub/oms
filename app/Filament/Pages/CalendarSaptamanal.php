@@ -1070,7 +1070,7 @@ class CalendarSaptamanal extends Page
      *
      * @return array<int, array<string, string>> mealId => tip => nota
      */
-    public function getMenuUsageNotesProperty(): array
+        public function getMenuUsageNotesProperty(): array
     {
         $week = $this->selectedWeek;
 
@@ -1100,6 +1100,137 @@ class CalendarSaptamanal extends Page
         }
 
         return $notes;
+    }
+
+    /**
+     * Avertizari pentru selectia curenta (inclusiv cand se alege din dropdown, inainte de salvare).
+     *
+     * @return array<int, list<array{type:string,tone:string,message:string}>>
+     */
+    public function getMenuSelectionWarningsProperty(): array
+    {
+        $week = $this->selectedWeek;
+        if ($week === null) {
+            return [];
+        }
+
+        $analytics = app(\App\Services\RecipePlanningAnalyticsService::class);
+        $warnings = [];
+
+        foreach ($week->dailyMeals as $dailyMeal) {
+            if ($dailyMeal->is_free_day) {
+                continue;
+            }
+
+            foreach ([
+                'main' => $this->plannedMenus[$dailyMeal->id] ?? null,
+                'soup' => $this->plannedSoups[$dailyMeal->id] ?? null,
+                'dessert' => $this->plannedDesserts[$dailyMeal->id] ?? null,
+            ] as $type => $menuId) {
+                if (blank($menuId)) {
+                    continue;
+                }
+
+                $stats = $analytics->statsForMenu((int) $menuId, CarbonImmutable::parse($dailyMeal->meal_date), $dailyMeal);
+                $daysAgo = $stats['days_ago'];
+                $future = (int) ($stats['future_count'] ?? 0);
+
+                if (is_int($daysAgo) && $daysAgo < 14) {
+                    $warnings[$dailyMeal->id][] = [
+                        'type' => $type,
+                        'tone' => 'red',
+                        'message' => '? Aceasta reteta a fost servita acum ' . $daysAgo . ' ' . ($daysAgo === 1 ? 'zi' : 'zile') . '.',
+                    ];
+                } elseif (is_int($daysAgo) && $daysAgo < 30) {
+                    $warnings[$dailyMeal->id][] = [
+                        'type' => $type,
+                        'tone' => 'yellow',
+                        'message' => 'Reteta a fost servita recent (acum ' . $daysAgo . ' zile).',
+                    ];
+                }
+
+                if ($future > 0) {
+                    $warnings[$dailyMeal->id][] = [
+                        'type' => $type,
+                        'tone' => 'yellow',
+                        'message' => '? Aceasta reteta este deja planificata in viitor (' . $future . ' ' . ($future === 1 ? 'aparitie' : 'aparitii') . ').',
+                    ];
+                }
+            }
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * Recomandari simple de diversitate pentru felul principal (cele mai potrivite 5).
+     *
+     * @return list<array{name:string,days_ago:?int,usage_count:int,future_count:int,score:float,label:string,color:string}>
+     */
+    public function getRecommendedMainMenusProperty(): array
+    {
+        $week = $this->selectedWeek;
+        if ($week === null) {
+            return [];
+        }
+
+        $reference = CarbonImmutable::today();
+        $analytics = app(\App\Services\RecipePlanningAnalyticsService::class);
+
+        return $analytics->getRecommendedRecipes('main', $reference, 5)
+            ->map(fn (array $row): array => [
+                'id' => (int) $row['menu']->id,
+                'name' => (string) $row['menu']->name,
+                'days_ago' => $row['stats']['days_ago'],
+                'usage_count' => (int) $row['stats']['usage_count'],
+                'future_count' => (int) $row['stats']['future_count'],
+                'score' => (float) $row['stats']['score'],
+                'label' => (string) $row['stats']['label'],
+                'color' => (string) $row['stats']['color'],
+            ])
+            ->all();
+    }
+
+    /**
+     * Ultimele 3 meniuri servite inainte de ziua curenta (istoric rapid).
+     *
+     * @return array<int, list<array{date:string,week:?int,main:?string,soup:?string,dessert:?string}>>
+     */
+    public function getRecentMenuHistoryProperty(): array
+    {
+        $week = $this->selectedWeek;
+        if ($week === null) {
+            return [];
+        }
+
+        $history = [];
+        $pastMeals = DailyMeal::query()
+            ->with(['menu:id,name', 'soupMenu:id,name', 'dessertMenu:id,name', 'week:id,week_number'])
+            ->where('is_free_day', false)
+            ->whereDate('meal_date', '<', $week->start_date->toDateString())
+            ->orderByDesc('meal_date')
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get();
+
+        foreach ($week->dailyMeals->sortBy('meal_date') as $meal) {
+            $before = $pastMeals
+                ->filter(fn (DailyMeal $past): bool => CarbonImmutable::parse($past->meal_date)->lt(CarbonImmutable::parse($meal->meal_date)))
+                ->take(3)
+                ->map(fn (DailyMeal $past): array => [
+                    'date' => CarbonImmutable::parse($past->meal_date)->format('d.m.Y'),
+                    'week' => $past->week?->week_number,
+                    'main' => $past->menu?->name,
+                    'soup' => $past->soupMenu?->name,
+                    'dessert' => $past->dessertMenu?->name,
+                ])
+                ->values()
+                ->all();
+
+            $history[$meal->id] = $before;
+        }
+
+        return $history;
     }
 
     /**
@@ -1231,8 +1362,9 @@ class CalendarSaptamanal extends Page
     }
 
     /**
-     * Retetele active ale unui tip: mai intai cele care nu au fost gatite niciodata,
-     * apoi cele nefolosite de cel mai mult timp, la sfarsit cele folosite recent.
+     * Retetele active ale unui tip: mai intai cele nefolosite recent / niciodata,
+     * apoi cele folosite recent. Adauga statistici pentru planificare (ultima servire,
+     * numar aparitii, culoare risc, scor diversitate).
      *
      * @return Collection<int, Menu>
      */
@@ -1240,20 +1372,41 @@ class CalendarSaptamanal extends Page
     {
         $this->lastUsedDates ??= app(MenuUsageInsight::class)->lastUsedDates();
         $lastUsed = $this->lastUsedDates;
+        $analytics = app(\App\Services\RecipePlanningAnalyticsService::class);
+        $referenceDate = CarbonImmutable::today();
 
-        return Menu::query()
+        $menus = Menu::query()
             ->where('type', $type)
             ->where('is_active', true)
             ->orderBy('name')
-            ->get()
-            ->each(function (Menu $menu) use ($lastUsed): void {
+            ->get();
+
+        $statsById = $analytics->statsForMenus($menus, $referenceDate);
+
+        return $menus
+            ->each(function (Menu $menu) use ($lastUsed, $statsById): void {
                 $date = $lastUsed[$menu->id] ?? null;
+                $stats = $statsById[$menu->id] ?? [];
                 $menu->setAttribute('last_used_date', $date);
-                $menu->setAttribute('usage_label', $date === null
-                    ? ' · nu a mai fost gătită'
-                    : ' · ultima dată '.CarbonImmutable::parse($date)->format('d.m.Y'));
+                $menu->setAttribute('planning_stats', $stats);
+                $menu->setAttribute('usage_color', $stats['color'] ?? 'green');
+                $menu->setAttribute('usage_count', (int) ($stats['usage_count'] ?? 0));
+                $menu->setAttribute('days_since_last_served', $stats['days_ago'] ?? null);
+                $menu->setAttribute('future_planned_count', (int) ($stats['future_count'] ?? 0));
+                $menu->setAttribute('usage_label', ' ? ' . ($stats['label'] ?? ($date === null ? 'nu a mai fost gatita' : 'ultima data ' . CarbonImmutable::parse($date)->format('d.m.Y'))));
             })
-            ->sortBy(fn (Menu $menu): string => ($menu->last_used_date ?? '0000-00-00').'|'.mb_strtolower($menu->name))
+            ->sortBy(function (Menu $menu): string {
+                $colorRank = match ($menu->getAttribute('usage_color')) {
+                    'red' => '2',
+                    'yellow' => '1',
+                    default => '0',
+                };
+                $future = (int) $menu->getAttribute('future_planned_count');
+                $days = $menu->getAttribute('days_since_last_served');
+                $daysRank = $days === null ? '000' : str_pad((string) max(0, 999 - (int) $days), 3, '0', STR_PAD_LEFT);
+
+                return $colorRank . '|' . ($future > 0 ? '1' : '0') . '|' . $daysRank . '|' . mb_strtolower($menu->name);
+            })
             ->values();
     }
 
