@@ -119,7 +119,7 @@ class RaportSaptamanaTest extends TestCase
             ->test(RaportSaptamana::class)
             ->set('weekId', $week->id)
             ->assertSee('1 / 2 zile cu cost real')
-            ->assertSee('fÄƒrÄƒ cost real introdus');
+            ->assertSee('fără cost real introdus');
     }
 
     public function test_in_kind_donations_are_included_separately_from_money_and_fund_cost(): void
@@ -222,8 +222,8 @@ class RaportSaptamanaTest extends TestCase
         Livewire::actingAs(User::factory()->create(['role' => 'admin']))
             ->test(RaportSaptamana::class)
             ->set('weekId', $week->id)
-            ->assertSee('ProiecÈ›ie finalÄƒ')
-            ->assertSee('Necesar fond rÄƒmas');
+            ->assertSee('Proiecție finală')
+            ->assertSee('Necesar fond rămas');
     }
 
     public function test_the_day_and_calendar_forms_leave_real_cost_empty_until_it_is_entered(): void

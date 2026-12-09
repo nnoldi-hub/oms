@@ -1,0 +1,275 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Models\DailyMeal;
+use App\Models\Menu;
+use App\Models\Week;
+use App\Services\MenuPlanningIndex;
+use App\Services\PlannerWeekStatus;
+use App\Services\RepetitionDetector;
+use Carbon\CarbonImmutable;
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
+
+/**
+ * Planificator pe 8 saptamani (faza 1: doar citire). Fara costuri, persoane
+ * sau contacte. Se incarca doar cele 8 saptamani afisate si un index agregat.
+ */
+class PlanificatorMeniuri extends Page
+{
+    public const WEEKS_PER_WINDOW = 8;
+
+    protected string $view = 'filament.pages.planificator-meniuri';
+
+    protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedViewColumns;
+
+    protected static ?string $navigationLabel = 'Planificator 8 săptămâni';
+
+    protected static ?string $title = 'Planificator meniuri';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Planificare';
+
+    protected static ?int $navigationSort = 1;
+
+    /** Deplasarea ferestrei, in blocuri de 8 saptamani fata de saptamana curenta. */
+    public int $windowPage = 0;
+
+    public ?int $expandedWeekId = null;
+
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+
+        return ($user?->isAdmin() ?? false) || ($user?->isCoordinator() ?? false);
+    }
+
+    public function mount(): void
+    {
+        abort_unless(static::canAccess(), 403);
+    }
+
+    public function previousWindow(): void
+    {
+        if ($this->canGoBack) {
+            $this->windowPage--;
+            $this->expandedWeekId = null;
+            $this->forgetComputed();
+        }
+    }
+
+    public function nextWindow(): void
+    {
+        if ($this->canGoForward) {
+            $this->windowPage++;
+            $this->expandedWeekId = null;
+            $this->forgetComputed();
+        }
+    }
+
+    public function toggleWeek(int $weekId): void
+    {
+        $this->expandedWeekId = $this->expandedWeekId === $weekId ? null : $weekId;
+        $this->forgetComputed();
+    }
+
+    /**
+     * Proprietatile calculate sunt memorate pe durata cererii; dupa schimbarea
+     * ferestrei sau a cardului extins trebuie golite, altfel se afiseaza datele vechi.
+     */
+    private function forgetComputed(): void
+    {
+        unset(
+            $this->window,
+            $this->canGoBack,
+            $this->canGoForward,
+            $this->weeks,
+            $this->repetitions,
+            $this->cards,
+            $this->summary,
+            $this->expandedWeek,
+            $this->expandedDays,
+        );
+    }
+
+    /** @return array{ids: list<int>, start: int, total: int} */
+    public function getWindowProperty(): array
+    {
+        $weeks = Week::query()->orderBy('start_date')->orderBy('id')->get(['id', 'start_date'])->values();
+        $thisMonday = CarbonImmutable::today()->startOfWeek()->toDateString();
+
+        $anchor = $weeks->search(fn (Week $week): bool => $week->start_date->toDateString() >= $thisMonday);
+        $anchor = $anchor === false ? max(0, $weeks->count() - self::WEEKS_PER_WINDOW) : $anchor;
+
+        $start = max(0, $anchor + $this->windowPage * self::WEEKS_PER_WINDOW);
+
+        return [
+            'ids' => $weeks->slice($start, self::WEEKS_PER_WINDOW)->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+            'start' => $start,
+            'total' => $weeks->count(),
+        ];
+    }
+
+    public function getCanGoBackProperty(): bool
+    {
+        return $this->window['start'] > 0;
+    }
+
+    public function getCanGoForwardProperty(): bool
+    {
+        return $this->window['start'] + self::WEEKS_PER_WINDOW < $this->window['total'];
+    }
+
+    /** @return Collection<int, Week> */
+    public function getWeeksProperty(): Collection
+    {
+        if ($this->window['ids'] === []) {
+            return collect();
+        }
+
+        return Week::query()
+            ->whereIn('id', $this->window['ids'])
+            ->orderBy('start_date')
+            ->orderBy('id')
+            ->with([
+                'cookingCongregation:id,name',
+                'dailyMeals' => fn (HasMany $query) => $query->orderBy('meal_date')->orderBy('id'),
+                'dailyMeals.menu:id,name',
+                'dailyMeals.soupMenu:id,name',
+                'dailyMeals.dessertMenu:id,name',
+            ])
+            ->get();
+    }
+
+    public function getIndexProperty(): MenuPlanningIndex
+    {
+        return app(MenuPlanningIndex::class);
+    }
+
+    /** @return array{all: list<array<string, mixed>>, by_meal: array<int, list<string>>} */
+    public function getRepetitionsProperty(): array
+    {
+        return app(RepetitionDetector::class)->detect($this->weeks);
+    }
+
+    /**
+     * Cardurile saptamanilor din fereastra.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getCardsProperty(): array
+    {
+        $statusService = app(PlannerWeekStatus::class);
+        $repetitions = collect($this->repetitions['all']);
+
+        return $this->weeks->values()->map(function (Week $week, int $position) use ($statusService, $repetitions): array {
+            $summary = $statusService->summarize($week);
+            $first = $week->dailyMeals->first()?->meal_date ?? $week->start_date;
+            $last = $week->dailyMeals->last()?->meal_date ?? $first;
+
+            return $summary + [
+                'id' => $week->id,
+                'position' => $position + 1,
+                'week_number' => $week->week_number,
+                'period' => $first->translatedFormat('d M').' – '.$last->translatedFormat('d M'),
+                'congregation' => $week->cookingCongregation?->name ?? 'Nealocată',
+                'warnings' => $repetitions->where('week_id', $week->id)->count(),
+            ];
+        })->all();
+    }
+
+    /**
+     * Indicatori de sus: progres, sumar pe statusuri si indicatori culinari.
+     *
+     * @return array<string, mixed>
+     */
+    public function getSummaryProperty(): array
+    {
+        $cards = collect($this->cards);
+        $required = (int) $cards->sum('required_slots');
+        $filled = (int) $cards->sum('filled_slots');
+
+        $today = CarbonImmutable::today()->toDateString();
+        $scores = [];
+
+        foreach ($this->weeks as $week) {
+            foreach ($week->dailyMeals->reject(fn (DailyMeal $meal): bool => (bool) $meal->is_free_day) as $meal) {
+                foreach ([$meal->menu_id, $meal->soup_menu_id] as $menuId) {
+                    if ($menuId !== null) {
+                        $scores[] = $this->index->stats((int) $menuId, $meal->meal_date->toDateString(), (int) $meal->id)['score'];
+                    }
+                }
+            }
+        }
+
+        $usage = collect($this->index->all())->map(fn (array $usages): array => [
+            'total' => count($usages),
+            'last' => end($usages)['date'],
+        ]);
+
+        $names = $usage->isEmpty() ? collect() : Menu::query()->whereIn('id', $usage->keys())->pluck('name', 'id');
+        $labelled = fn (Collection $rows): array => $rows->map(fn (array $row, int|string $id): array => [
+            'name' => (string) ($names[$id] ?? '#'.$id),
+            'total' => $row['total'],
+        ])->values()->all();
+
+        return [
+            'weeks' => $cards->count(),
+            'complete' => $cards->whereIn('status', [PlannerWeekStatus::COMPLETE, PlannerWeekStatus::FINISHED])->count(),
+            'partial' => $cards->where('status', PlannerWeekStatus::PARTIAL)->count(),
+            'empty' => $cards->where('status', PlannerWeekStatus::EMPTY)->count(),
+            'percent' => $required === 0 ? 0 : (int) round($filled / $required * 100),
+            'recipes_used' => $usage->count(),
+            'top_frequent' => $labelled($usage->sortByDesc(fn (array $row): int => $row['total'])->take(5)),
+            'top_rare' => $labelled($usage->sortBy(fn (array $row): string => str_pad((string) $row['total'], 6, '0', STR_PAD_LEFT).'|'.$row['last'])->take(5)),
+            'diversity' => $scores === [] ? null : (int) round(array_sum($scores) / count($scores)),
+            'weeks_ahead' => $cards->filter(fn (array $card): bool => in_array($card['status'], [PlannerWeekStatus::COMPLETE], true)
+                && ($this->weeks->firstWhere('id', $card['id'])?->start_date?->toDateString() ?? '') > $today)->count(),
+            'unplanned_days' => (int) $cards->where('status', '!=', PlannerWeekStatus::FINISHED)->sum('unplanned_days'),
+        ];
+    }
+
+    public function getExpandedWeekProperty(): ?Week
+    {
+        return $this->expandedWeekId === null ? null : $this->weeks->firstWhere('id', $this->expandedWeekId);
+    }
+
+    /**
+     * Zilele saptamanii extinse, cu statistici de diversitate si repetitii.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getExpandedDaysProperty(): array
+    {
+        $week = $this->expandedWeek;
+
+        if ($week === null) {
+            return [];
+        }
+
+        $status = app(PlannerWeekStatus::class)->summarize($week);
+        $repetitions = $this->repetitions['by_meal'];
+
+        return $week->dailyMeals->map(function (DailyMeal $meal) use ($status, $repetitions): array {
+            $date = $meal->meal_date->toDateString();
+            $cell = fn (?int $menuId, ?string $name): ?array => $menuId === null
+                ? null
+                : ['name' => (string) $name] + $this->index->stats($menuId, $date, (int) $meal->id);
+
+            return [
+                'id' => $meal->id,
+                'date' => $meal->meal_date->translatedFormat('l d.m'),
+                'is_free_day' => (bool) $meal->is_free_day,
+                'is_cooked' => (bool) $meal->is_cooked,
+                'needs_soup' => $status['days'][$meal->id]['needs_soup'] ?? false,
+                'main' => $cell($meal->menu_id, $meal->menu?->name),
+                'soup' => $cell($meal->soup_menu_id, $meal->soupMenu?->name),
+                'dessert' => $cell($meal->dessert_menu_id, $meal->dessertMenu?->name),
+                'notes' => $meal->notes,
+                'warnings' => $repetitions[$meal->id] ?? [],
+            ];
+        })->all();
+    }
+}
