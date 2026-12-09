@@ -273,22 +273,22 @@
                                                 <option value="">- neales -</option>
                                                 @foreach ($options as $option)
                                                     @php($color = $option->usage_color ?? 'green')
-                                                    @php($prefix = $color === 'red' ? '?? ' : ($color === 'yellow' ? '?? ' : '?? '))
-                                                    <option value="{{ $option->id }}">{{ $prefix }}{{ $option->name }} ({{ $option->planning_stats['label'] ?? $option->usage_label }}){{ $option->is_reviewed ? '' : ' [noua, de verificat]' }}</option>
+                                                    @php($status = $color === 'red' ? '[RECENT]' : ($color === 'yellow' ? '[ATENTIE]' : '[OK]'))
+                                                    <option value="{{ $option->id }}">{{ $option->name }} - {{ $option->planning_stats['label'] ?? $option->usage_label }} {{ $status }}{{ $option->is_reviewed ? '' : ' [noua, de verificat]' }}</option>
                                                 @endforeach
                                             </select>
-                                            <button class="oms-card__mini oms-card__mini--save" type="button" title="Salveaza" wire:click="savePlannedMenu({{ $dailyMeal->id }}, '{{ $type }}')">?</button>
+                                            <button class="oms-card__mini oms-card__mini--save" type="button" title="Salveaza" wire:click="savePlannedMenu({{ $dailyMeal->id }}, '{{ $type }}')">OK</button>
                                             <button class="oms-card__mini oms-card__mini--new" type="button" title="Fel nou" wire:click="openNewDish({{ $dailyMeal->id }}, '{{ $type }}')">+ nou</button>
                                         </div>
                                         @if ($selectedStats)
-                                            @php($dot = ($selectedStats['color'] ?? 'green') === 'red' ? '??' : (($selectedStats['color'] ?? 'green') === 'yellow' ? '??' : '??'))
+                                            @php($status = ($selectedStats['color'] ?? 'green') === 'red' ? '[RECENT]' : (($selectedStats['color'] ?? 'green') === 'yellow' ? '[ATENTIE]' : '[OK]'))
                                             <p class="oms-card__meta" style="margin-top:4px;font-size:12px;line-height:1.35;color:#475569;">
-                                                {{ $dot }} {{ $selectedStats['label'] ?? '' }}
+                                                {{ $status }} {{ $selectedStats['label'] ?? '' }}
                                                 @if (($selectedStats['usage_count'] ?? 0) > 0)
-                                                    ? {{ $selectedStats['usage_count'] }} aparitii
+                                                    | {{ $selectedStats['usage_count'] }} aparitii
                                                 @endif
                                                 @if (($selectedStats['future_count'] ?? 0) > 0)
-                                                    ? planificata in viitor: {{ $selectedStats['future_count'] }}
+                                                    | planificata in viitor: {{ $selectedStats['future_count'] }}
                                                 @endif
                                             </p>
                                         @endif
@@ -338,7 +338,7 @@
                                     <div style="margin-top:6px;display:grid;gap:4px;font-size:12px;color:#475569;">
                                         @foreach ($recentHistory as $item)
                                             <div style="padding:6px 8px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
-                                                <strong>Saptamana {{ $item['week'] ?? '-' }}</strong> ? {{ $item['date'] }}
+                                                <strong>Saptamana {{ $item['week'] ?? '-' }}</strong> | {{ $item['date'] }}
                                                 <div>{{ collect([$item['main'] ?? null, $item['soup'] ?? null, $item['dessert'] ?? null])->filter()->implode(' + ') ?: 'Fara meniu salvat' }}</div>
                                             </div>
                                         @endforeach
@@ -351,7 +351,7 @@
                             @if (auth()->user()?->isConstructionTeam() || $this->canOrganize($dailyMeal))
                                 <div class="oms-card__edit">
                                     <input class="oms-card__input" type="number" inputmode="numeric" min="0" max="5000" wire:model.live.debounce.300ms="estimatedPeople.{{ $dailyMeal->id }}" aria-label="Portii estimate pentru {{ $dailyMeal->meal_date->format('d.m.Y') }}">
-                                    <button class="oms-card__save" type="button" title="Salveaza portiile" aria-label="Salveaza portiile" wire:click="saveEstimatedPeople({{ $dailyMeal->id }})" wire:loading.attr="disabled" wire:target="saveEstimatedPeople({{ $dailyMeal->id }})">✓</button>
+                                    <button class="oms-card__save" type="button" title="Salveaza portiile" aria-label="Salveaza portiile" wire:click="saveEstimatedPeople({{ $dailyMeal->id }})" wire:loading.attr="disabled" wire:target="saveEstimatedPeople({{ $dailyMeal->id }})">OK</button>
                                 </div>
                                 @error("estimatedPeople.{$dailyMeal->id}")
                                     <p class="oms-card__error">{{ $message }}</p>
@@ -536,9 +536,9 @@
                     </div>
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:0 16px 16px;">
                         @foreach ($this->recommendedMainMenus as $rec)
-                            @php($dot = $rec['color'] === 'red' ? '??' : ($rec['color'] === 'yellow' ? '??' : '??'))
+                            @php($status = $rec['color'] === 'red' ? '[RECENT]' : ($rec['color'] === 'yellow' ? '[ATENTIE]' : '[RECOMANDAT]'))
                             <div style="border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px;background:#fff;">
-                                <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">{{ $dot }} {{ $rec['name'] }}</div>
+                                <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">{{ $status }} {{ $rec['name'] }}</div>
                                 <div style="font-size:12px;color:#475569;line-height:1.4;">
                                     {{ $rec['label'] }}
                                     @if (($rec['future_count'] ?? 0) > 0)

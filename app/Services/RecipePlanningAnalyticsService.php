@@ -130,7 +130,7 @@ class RecipePlanningAnalyticsService
 
     public function labelForDaysAgo(?int $daysAgo, ?int $usageCount = null): string
     {
-        $usage = $usageCount === null ? '' : ' �?� '.($usageCount === 1 ? '1 apari?ie' : $usageCount.' apari?ii');
+        $usage = $usageCount === null ? '' : ' | '.($usageCount === 1 ? '1 aparitie' : $usageCount.' aparitii');
 
         if ($daysAgo === null) {
             return 'nefolosita pana acum'.$usage;

@@ -1139,7 +1139,7 @@ class CalendarSaptamanal extends Page
                     $warnings[$dailyMeal->id][] = [
                         'type' => $type,
                         'tone' => 'red',
-                        'message' => '? Aceasta reteta a fost servita acum ' . $daysAgo . ' ' . ($daysAgo === 1 ? 'zi' : 'zile') . '.',
+                        'message' => '[RECENT] Aceasta reteta a fost servita acum ' . $daysAgo . ' ' . ($daysAgo === 1 ? 'zi' : 'zile') . '.',
                     ];
                 } elseif (is_int($daysAgo) && $daysAgo < 30) {
                     $warnings[$dailyMeal->id][] = [
@@ -1153,7 +1153,7 @@ class CalendarSaptamanal extends Page
                     $warnings[$dailyMeal->id][] = [
                         'type' => $type,
                         'tone' => 'yellow',
-                        'message' => '? Aceasta reteta este deja planificata in viitor (' . $future . ' ' . ($future === 1 ? 'aparitie' : 'aparitii') . ').',
+                        'message' => '[ATENTIE] Aceasta reteta este deja planificata in viitor (' . $future . ' ' . ($future === 1 ? 'aparitie' : 'aparitii') . ').',
                     ];
                 }
             }
@@ -1393,7 +1393,7 @@ class CalendarSaptamanal extends Page
                 $menu->setAttribute('usage_count', (int) ($stats['usage_count'] ?? 0));
                 $menu->setAttribute('days_since_last_served', $stats['days_ago'] ?? null);
                 $menu->setAttribute('future_planned_count', (int) ($stats['future_count'] ?? 0));
-                $menu->setAttribute('usage_label', ' ? ' . ($stats['label'] ?? ($date === null ? 'nu a mai fost gatita' : 'ultima data ' . CarbonImmutable::parse($date)->format('d.m.Y'))));
+                $menu->setAttribute('usage_label', ($stats['label'] ?? ($date === null ? 'nu a mai fost gatita' : 'ultima data ' . CarbonImmutable::parse($date)->format('d.m.Y'))));
             })
             ->sortBy(function (Menu $menu): string {
                 $colorRank = match ($menu->getAttribute('usage_color')) {
