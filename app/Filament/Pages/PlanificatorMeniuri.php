@@ -121,6 +121,52 @@ class PlanificatorMeniuri extends Page
         return $user->isAdmin() || ($user->isCoordinator() && CongregationAccess::canManageMeal($user, $meal));
     }
 
+    /** Bifa „Meniu confirmat" pentru o zi; se pune doar pe ce e deja salvat. */
+    public function toggleVerified(int $mealId): void
+    {
+        $week = $this->expandedWeek;
+        $meal = $week?->dailyMeals->firstWhere('id', $mealId);
+        abort_unless($meal !== null && $this->canVerifyMeal($meal), 403);
+
+        $input = $this->draft[$meal->id] ?? [];
+        $dirty = collect(['menu_id', 'soup_menu_id', 'dessert_menu_id'])->contains(
+            fn (string $column): bool => (blank($input[$column] ?? null) ? null : (int) $input[$column])
+                !== ($meal->{$column} === null ? null : (int) $meal->{$column})
+        );
+
+        if ($dirty) {
+            Notification::make()->title('Salvează mai întâi modificările zilei, apoi confirmă meniul.')->warning()->send();
+
+            return;
+        }
+
+        if ($meal->menu_verified_at === null && $meal->menu_id === null) {
+            Notification::make()->title('Alege felul principal înainte de a confirma meniul.')->warning()->send();
+
+            return;
+        }
+
+        $verified = $meal->menu_verified_at === null;
+        $meal->menu_verified_at = $verified ? now() : null;
+        $meal->menu_verified_by = $verified ? auth()->id() : null;
+        $meal->save();
+
+        $this->forgetComputed();
+        $this->draftStamps[$meal->id] = (int) $meal->fresh()->updated_at?->getTimestamp();
+    }
+
+    /** Admin sau coordonatorul congregatiei zilei; nu pentru zile libere. */
+    public function canVerifyMeal(DailyMeal $meal): bool
+    {
+        $user = auth()->user();
+
+        if ($user === null || $meal->is_free_day) {
+            return false;
+        }
+
+        return $user->isAdmin() || ($user->isCoordinator() && CongregationAccess::canManageMeal($user, $meal));
+    }
+
     private function normalizeNotes(mixed $value): ?string
     {
         $text = trim((string) $value);
@@ -458,6 +504,9 @@ class PlanificatorMeniuri extends Page
                 'is_free_day' => (bool) $meal->is_free_day,
                 'is_cooked' => (bool) $meal->is_cooked,
                 'editable' => $editable,
+                'can_verify' => $this->canVerifyMeal($meal),
+                'verified_at' => $meal->menu_verified_at?->format('d.m H:i'),
+                'verified_by' => $meal->menu_verified_by === null ? null : \App\Models\User::find($meal->menu_verified_by)?->name,
                 'needs_soup' => $status['days'][$meal->id]['needs_soup'] ?? false,
                 'main' => $cell('menu_id', $meal->menu?->name),
                 'soup' => $cell('soup_menu_id', $meal->soupMenu?->name),

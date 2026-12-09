@@ -44,12 +44,15 @@ class DailyMeal extends Model
         'exclude_from_reports',
         'actual_cost',
         'actual_menu_id',
+        'menu_verified_at',
+        'menu_verified_by',
     ];
 
     protected function casts(): array
     {
         return [
             'meal_date' => 'date',
+            'menu_verified_at' => 'datetime',
             'estimated_people' => 'integer',
             'confirmed_people' => 'integer',
             'maximum_budget' => 'decimal:2',
@@ -71,6 +74,14 @@ class DailyMeal extends Model
 
             if ($dailyMeal->exists && $user !== null && count(array_diff_key($dailyMeal->getDirty(), array_flip(['updated_by', 'updated_at']))) > 0) {
                 $dailyMeal->updated_by = $user->id;
+            }
+
+            // Confirmarea meniului nu mai e valabila daca se schimba un fel de mancare.
+            if ($dailyMeal->exists
+                && $dailyMeal->isDirty(['menu_id', 'soup_menu_id', 'dessert_menu_id'])
+                && ! $dailyMeal->isDirty(['menu_verified_at'])) {
+                $dailyMeal->menu_verified_at = null;
+                $dailyMeal->menu_verified_by = null;
             }
 
             // ⚠️ COREMPARE: Verificăm restricțiile de securitate doar dacă înregistrarea EXISTĂ deja în baza de date

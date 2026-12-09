@@ -148,6 +148,18 @@
                             @elseif (filled($day['notes']))
                                 <div class="plan8-small">Observații: {{ $day['notes'] }}</div>
                             @endif
+                            @if (! $day['is_free_day'])
+                                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                                    @if ($day['verified_at'])
+                                        <span class="plan8-small" style="color:rgb(5 150 105);font-weight:700;">✅ Meniu confirmat · {{ $day['verified_at'] }}{{ $day['verified_by'] ? ' · '.$day['verified_by'] : '' }}</span>
+                                    @else
+                                        <span class="plan8-small">Meniu neconfirmat</span>
+                                    @endif
+                                    @if ($day['can_verify'])
+                                        <button type="button" class="plan8-save" style="min-height:34px;padding:0 12px;{{ $day['verified_at'] ? 'background:#6b7280;' : '' }}" wire:click="toggleVerified({{ $day['id'] }})" wire:loading.attr="disabled" wire:target="toggleVerified({{ $day['id'] }})">{{ $day['verified_at'] ? 'Anulează confirmarea' : 'Confirmă meniul' }}</button>
+                                    @endif
+                                </div>
+                            @endif
                                 @foreach ($day['warnings'] as $warning)<div class="plan8-warn">⚠ {{ $warning }}</div>@endforeach
                             @endif
                         </div>

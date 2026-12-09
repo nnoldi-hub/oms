@@ -180,4 +180,77 @@ class PlanificatorEditareTest extends TestCase
         $this->assertStringContainsString('acum 3 zile', end($labels));
         $component->assertSee('Salvează săptămâna');
     }
+    public function test_menu_can_be_confirmed_and_unconfirmed_from_the_planner(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $congregation = Congregation::factory()->create();
+        $week = $this->week($congregation);
+        $main = Menu::factory()->create();
+        $meal = $this->meal($week, 0, $congregation, ['menu_id' => $main->id]);
+
+        $component = Livewire::actingAs($admin)->test(PlanificatorMeniuri::class)
+            ->call('toggleWeek', $week->id)
+            ->call('toggleVerified', $meal->id);
+
+        $meal->refresh();
+        $this->assertNotNull($meal->menu_verified_at);
+        $this->assertSame($admin->id, $meal->menu_verified_by);
+        $component->assertSee('Meniu confirmat')->assertSee('Anulează confirmarea');
+
+        $component->call('toggleVerified', $meal->id);
+        $this->assertNull($meal->fresh()->menu_verified_at);
+    }
+
+    public function test_confirmation_is_dropped_when_a_dish_changes(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $congregation = Congregation::factory()->create();
+        $week = $this->week($congregation);
+        $old = Menu::factory()->create();
+        $new = Menu::factory()->create();
+        $meal = $this->meal($week, 0, $congregation, ['menu_id' => $old->id]);
+
+        Livewire::actingAs($admin)->test(PlanificatorMeniuri::class)
+            ->call('toggleWeek', $week->id)
+            ->call('toggleVerified', $meal->id)
+            ->set("draft.{$meal->id}.menu_id", $new->id)
+            ->call('toggleVerified', $meal->id);
+
+        $this->assertNotNull($meal->fresh()->menu_verified_at, 'cu modificari nesalvate, bifa nu se schimba');
+
+        Livewire::actingAs($admin)->test(PlanificatorMeniuri::class)
+            ->call('toggleWeek', $week->id)
+            ->set("draft.{$meal->id}.menu_id", $new->id)
+            ->call('saveWeek');
+
+        $meal->refresh();
+        $this->assertSame($new->id, $meal->menu_id);
+        $this->assertNull($meal->menu_verified_at);
+    }
+
+    public function test_cannot_confirm_without_main_dish_or_on_foreign_days(): void
+    {
+        $congregation = Congregation::factory()->create();
+        $week = $this->week($congregation);
+        $empty = $this->meal($week, 0, $congregation);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        Livewire::actingAs($admin)->test(PlanificatorMeniuri::class)
+            ->call('toggleWeek', $week->id)
+            ->call('toggleVerified', $empty->id);
+
+        $this->assertNull($empty->fresh()->menu_verified_at);
+
+        $other = Congregation::factory()->create();
+        $coordinator = User::factory()->create(['role' => 'coordinator', 'congregation_id' => $other->id]);
+        $main = Menu::factory()->create();
+        $foreign = $this->meal($week, 1, $congregation, ['menu_id' => $main->id]);
+
+        Livewire::actingAs($coordinator)->test(PlanificatorMeniuri::class)
+            ->call('toggleWeek', $week->id)
+            ->call('toggleVerified', $foreign->id)
+            ->assertForbidden();
+
+        $this->assertNull($foreign->fresh()->menu_verified_at);
+    }
 }
