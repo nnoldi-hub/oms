@@ -57,7 +57,10 @@ class WeeklyAnalysisReportBuilder
             'cumulative' => $this->cumulative(),
         ];
 
+        // Păstrat pentru compatibilitate (teste/alte consumatoare).
         $report['insights'] = app(WeeklyInsightsBuilder::class)->build($week, $report);
+        // Dashboard executiv (KPI, proiecții, concluzii, recomandări).
+        $report['executive'] = app(WeeklyReportAnalyticsService::class)->build($report);
 
         return $report;
     }

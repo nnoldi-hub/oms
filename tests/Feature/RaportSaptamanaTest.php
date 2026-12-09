@@ -117,9 +117,9 @@ class RaportSaptamanaTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(RaportSaptamana::class)
-            ->set('weekFilter', (string) $week->id)
-            ->assertSee('1 zile fara cost real')
-            ->assertSee('necompletat');
+            ->set('weekId', $week->id)
+            ->assertSee('1 / 2 zile cu cost real')
+            ->assertSee('fÄƒrÄƒ cost real introdus');
     }
 
     public function test_in_kind_donations_are_included_separately_from_money_and_fund_cost(): void
@@ -221,8 +221,9 @@ class RaportSaptamanaTest extends TestCase
 
         Livewire::actingAs(User::factory()->create(['role' => 'admin']))
             ->test(RaportSaptamana::class)
-            ->set('weekFilter', (string) $week->id)
-            ->assertSee('Proiecție 80 zile (estimare)');
+            ->set('weekId', $week->id)
+            ->assertSee('ProiecÈ›ie finalÄƒ')
+            ->assertSee('Necesar fond rÄƒmas');
     }
 
     public function test_the_day_and_calendar_forms_leave_real_cost_empty_until_it_is_entered(): void
@@ -280,7 +281,7 @@ class RaportSaptamanaTest extends TestCase
 
         Livewire::actingAs(User::factory()->create(['role' => 'admin']))
             ->test(RaportSaptamana::class)
-            ->set('weekFilter', (string) $week->id)
+            ->set('weekId', $week->id)
             ->assertDontSee('Copiaza text')
             ->assertDontSee('WhatsApp')
             ->assertSee('Analiza săptămânii');
