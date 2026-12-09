@@ -27,6 +27,8 @@
         .plan8-dot { border-radius: 999px; display: inline-block; height: 10px; margin-right: 6px; width: 10px; }
         .plan8-dot--green { background: rgb(16 185 129); } .plan8-dot--yellow { background: rgb(245 158 11); } .plan8-dot--red { background: rgb(244 63 94); }
         .plan8-warn { background: rgb(245 158 11 / .12); border-radius: 8px; color: rgb(146 64 14); font-size: .8rem; padding: 6px 10px; }
+        .plan8-select { background: white; border: 1px solid var(--p-line); border-radius: 8px; font-size: .85rem; margin-top: 4px; padding: 6px 8px; width: 100%; }
+        .plan8-save { background: rgb(5 150 105); border: 0; border-radius: 10px; color: white; cursor: pointer; font-size: .85rem; font-weight: 700; min-height: 42px; padding: 0 18px; }
         .plan8-lists { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
         .plan8-lists ol { margin: 6px 0 0; padding-left: 18px; font-size: .85rem; }
     </style>
@@ -46,7 +48,7 @@
             <div class="plan8-head">
                 <div>
                     <h2 style="font-size:1.1rem;font-weight:800;">Planificator meniuri</h2>
-                    <p class="plan8-small">Vedere pe 8 săptămâni, doar pentru citire. Editezi în Calendarul Săptămânal.</p>
+                    <p class="plan8-small">Vedere pe 8 săptămâni. Deschide o săptămână ca să alegi felurile și observațiile direct aici.</p>
                 </div>
                 <div class="plan8-nav">
                     <button type="button" class="plan8-btn" wire:click="previousWindow" @disabled(! $this->canGoBack)>◀ 8 săptămâni anterioare</button>
@@ -110,29 +112,54 @@
                                 <span class="plan8-small">Zi liberă</span>
                             @else
                                 <div class="plan8-cells">
-                                    @foreach (['main' => 'Fel principal', 'soup' => 'Ciorbă', 'dessert' => 'Desert'] as $key => $title)
-                                        <div>
-                                            <span class="plan8-label">{{ $title }}</span>
-                                            @if ($day[$key])
-                                                <div><span class="plan8-dot plan8-dot--{{ $day[$key]['color'] }}"></span>{{ $day[$key]['name'] }}</div>
-                                                <div class="plan8-small">
-                                                    {{ $day[$key]['label'] }} · scor {{ $day[$key]['score'] }}/100
-                                                    @if ($day[$key]['future'] > 0)
-                                                        · mai apare de {{ $day[$key]['future'] }}× după aceasta
-                                                    @endif
-                                                </div>
-                                            @else
-                                                <div class="plan8-small">{{ ($key === 'soup' && ! $day['needs_soup']) ? '— (fără ciorbă în această zi)' : '— nealeasă' }}</div>
-                                            @endif
-                                        </div>
-                                    @endforeach
-                                </div>
-                                @if (filled($day['notes']))<div class="plan8-small">Observații: {{ $day['notes'] }}</div>@endif
+                                    @foreach (['main' => ['Fel principal', 'menu_id'], 'soup' => ['Ciorbă', 'soup_menu_id'], 'dessert' => ['Desert', 'dessert_menu_id']] as $key => [$title, $column])
+                                    <div>
+                                        <span class="plan8-label">{{ $title }}</span>
+                                        @if ($day['editable'])
+                                            <select wire:model.live="draft.{{ $day['id'] }}.{{ $column }}" class="plan8-select" aria-label="{{ $title }} · {{ $day['date'] }}">
+                                                <option value="">— nealeasă</option>
+                                                @foreach ($this->menuCatalog['options'][$key] as $option)
+                                                    <option value="{{ $option['id'] }}">{{ $option['label'] }}</option>
+                                                @endforeach
+                                            </select>
+                                        @endif
+                                        @if ($day[$key])
+                                            @unless ($day['editable'])
+                                                <div>{{ $day[$key]['name'] }}</div>
+                                            @endunless
+                                            <div class="plan8-small">
+                                                <span class="plan8-dot plan8-dot--{{ $day[$key]['color'] }}"></span>{{ $day[$key]['label'] }} · scor {{ $day[$key]['score'] }}/100
+                                                @if ($day[$key]['future'] > 0)
+                                                    · mai apare de {{ $day[$key]['future'] }}× după aceasta
+                                                @endif
+                                            </div>
+                                        @elseif (! $day['editable'])
+                                            <div class="plan8-small">{{ ($key === 'soup' && ! $day['needs_soup']) ? '— (fără ciorbă în această zi)' : '— nealeasă' }}</div>
+                                        @elseif ($key === 'soup' && ! $day['needs_soup'])
+                                            <div class="plan8-small">Ciorba se recomandă la a 2-a și a 4-a masă.</div>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                            @if ($day['editable'])
+                                <label class="plan8-label" style="display:grid;gap:4px;">Observații
+                                    <textarea wire:model="draft.{{ $day['id'] }}.notes" rows="2" class="plan8-select" maxlength="2000"></textarea>
+                                </label>
+                            @elseif (filled($day['notes']))
+                                <div class="plan8-small">Observații: {{ $day['notes'] }}</div>
+                            @endif
                                 @foreach ($day['warnings'] as $warning)<div class="plan8-warn">⚠ {{ $warning }}</div>@endforeach
                             @endif
                         </div>
                     @endforeach
                 </div>
+                @if (collect($this->expandedDays)->contains('editable', true))
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                        <button type="button" class="plan8-save" wire:click="saveWeek" wire:loading.attr="disabled" wire:target="saveWeek">Salvează săptămâna</button>
+                        <span class="plan8-small" wire:loading wire:target="saveWeek">Se salvează…</span>
+                        <span class="plan8-small">Se salvează doar zilele modificate. Zilele gătite sau libere nu se pot edita aici.</span>
+                    </div>
+                @endif
             </section>
         @endif
     </div>

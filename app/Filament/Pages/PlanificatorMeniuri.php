@@ -5,6 +5,11 @@ namespace App\Filament\Pages;
 use App\Models\DailyMeal;
 use App\Models\Menu;
 use App\Models\Week;
+use App\Services\MealChangeNotifier;
+use App\Services\MenuSchedulingValidator;
+use App\Support\CongregationAccess;
+use Filament\Notifications\Notification;
+use Illuminate\Validation\ValidationException;
 use App\Services\MenuPlanningIndex;
 use App\Services\PlannerWeekStatus;
 use App\Services\RepetitionDetector;
@@ -15,8 +20,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 
 /**
- * Planificator pe 8 saptamani (faza 1: doar citire). Fara costuri, persoane
- * sau contacte. Se incarca doar cele 8 saptamani afisate si un index agregat.
+ * Planificator pe 8 saptamani. Editare directa a felurilor si observatiilor pe
+ * saptamana deschisa. Fara costuri, persoane sau contacte. Se incarca doar cele 8 saptamani afisate si un index agregat.
  */
 class PlanificatorMeniuri extends Page
 {
@@ -39,6 +44,16 @@ class PlanificatorMeniuri extends Page
 
     public ?int $expandedWeekId = null;
 
+    /**
+     * Ciorne de editare pentru saptamana deschisa: mealId => [menu_id, soup_menu_id, dessert_menu_id, notes].
+     *
+     * @var array<int, array<string, mixed>>
+     */
+    public array $draft = [];
+
+    /** Momentul incarcarii fiecarei zile (updated_at), pentru a detecta modificari intre timp. */
+    public array $draftStamps = [];
+
     public static function canAccess(): bool
     {
         $user = auth()->user();
@@ -57,6 +72,7 @@ class PlanificatorMeniuri extends Page
             $this->windowPage--;
             $this->expandedWeekId = null;
             $this->forgetComputed();
+            $this->loadDraft();
         }
     }
 
@@ -66,6 +82,7 @@ class PlanificatorMeniuri extends Page
             $this->windowPage++;
             $this->expandedWeekId = null;
             $this->forgetComputed();
+            $this->loadDraft();
         }
     }
 
@@ -73,6 +90,170 @@ class PlanificatorMeniuri extends Page
     {
         $this->expandedWeekId = $this->expandedWeekId === $weekId ? null : $weekId;
         $this->forgetComputed();
+        $this->loadDraft();
+    }
+
+    private function loadDraft(): void
+    {
+        $this->draft = [];
+        $this->draftStamps = [];
+
+        foreach ($this->expandedWeek?->dailyMeals ?? [] as $meal) {
+            $this->draft[$meal->id] = [
+                'menu_id' => $meal->menu_id,
+                'soup_menu_id' => $meal->soup_menu_id,
+                'dessert_menu_id' => $meal->dessert_menu_id,
+                'notes' => $meal->notes,
+            ];
+            $this->draftStamps[$meal->id] = (int) $meal->updated_at?->getTimestamp();
+        }
+    }
+
+    /** Admin sau coordonatorul congregatiei care gateste; zilele libere si cele gatite nu se editeaza. */
+    public function canEditMeal(DailyMeal $meal): bool
+    {
+        $user = auth()->user();
+
+        if ($user === null || $meal->is_free_day || $meal->is_cooked) {
+            return false;
+        }
+
+        return $user->isAdmin() || ($user->isCoordinator() && CongregationAccess::canManageMeal($user, $meal));
+    }
+
+    private function normalizeNotes(mixed $value): ?string
+    {
+        $text = trim((string) $value);
+
+        return $text === '' ? null : $text;
+    }
+
+    public function saveWeek(): void
+    {
+        $week = $this->expandedWeek;
+        abort_unless($week !== null && static::canAccess(), 403);
+
+        $user = auth()->user();
+        $validator = app(MenuSchedulingValidator::class);
+        $columns = ['menu_id' => 'main', 'soup_menu_id' => 'soup', 'dessert_menu_id' => 'dessert'];
+        $saved = 0;
+        $problems = [];
+        $warnings = [];
+
+        foreach ($week->dailyMeals as $meal) {
+            $input = $this->draft[$meal->id] ?? null;
+
+            if ($input === null || ! $this->canEditMeal($meal)) {
+                continue;
+            }
+
+            $changes = [];
+
+            foreach ($columns as $column => $type) {
+                $new = blank($input[$column] ?? null) ? null : (int) $input[$column];
+                $old = $meal->{$column} === null ? null : (int) $meal->{$column};
+
+                if ($new !== $old) {
+                    $changes[$column] = [$type, $old, $new];
+                }
+            }
+
+            $notes = $this->normalizeNotes($input['notes'] ?? null);
+            $notesChanged = $notes !== $this->normalizeNotes($meal->notes);
+
+            if ($changes === [] && ! $notesChanged) {
+                continue;
+            }
+
+            $label = $meal->meal_date->translatedFormat('l d.m');
+
+            if ((int) $meal->updated_at?->getTimestamp() !== (int) ($this->draftStamps[$meal->id] ?? 0)) {
+                $problems[] = $label.': ziua a fost modificată între timp de altcineva; nu am salvat. Redeschide săptămâna.';
+
+                continue;
+            }
+
+            foreach ($changes as $column => [, , $new]) {
+                $meal->{$column} = $new;
+            }
+
+            if ($notesChanged) {
+                $meal->notes = $notes;
+            }
+
+            try {
+                foreach ($validator->warnings($meal) as $warning) {
+                    $warnings[] = $label.': '.$warning;
+                }
+
+                $meal->save();
+            } catch (ValidationException $exception) {
+                $problems[] = $label.': '.collect($exception->errors())->flatten()->first();
+                $meal->refresh();
+
+                continue;
+            }
+
+            $saved++;
+
+            if ($user->isCoordinator()) {
+                foreach ($changes as [$type, $old, $new]) {
+                    if ($old !== null) {
+                        app(MealChangeNotifier::class)->dishChanged($meal, $type, $old, $new);
+                    }
+                }
+            }
+        }
+
+        $this->forgetComputed();
+        $this->loadDraft();
+
+        if ($saved > 0) {
+            Notification::make()->title($saved === 1 ? 'Ziua a fost salvată.' : "{$saved} zile au fost salvate.")->success()->send();
+        } elseif ($problems === []) {
+            Notification::make()->title('Nu există modificări de salvat.')->send();
+        }
+
+        if ($warnings !== []) {
+            Notification::make()->title('Atenție la repetiții')->body(implode("\n", $warnings))->warning()->persistent()->send();
+        }
+
+        if ($problems !== []) {
+            Notification::make()->title('Unele zile nu au fost salvate')->body(implode("\n", $problems))->danger()->persistent()->send();
+        }
+    }
+
+    /**
+     * Retetele active pe tipuri, cele nefolosite de cel mai mult timp primele.
+     *
+     * @return array{options: array<string, list<array{id: int, label: string}>>, names: array<int, string>}
+     */
+    public function getMenuCatalogProperty(): array
+    {
+        $today = CarbonImmutable::today()->toDateString();
+        $lastUsed = [];
+
+        foreach ($this->index->all() as $menuId => $usages) {
+            foreach ($usages as $usage) {
+                if ($usage['date'] <= $today) {
+                    $lastUsed[$menuId] = $usage['date'];
+                }
+            }
+        }
+
+        $menus = Menu::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'type']);
+        $options = ['main' => [], 'soup' => [], 'dessert' => []];
+
+        foreach ($menus->sortBy(fn (Menu $menu): string => ($lastUsed[$menu->id] ?? '0000-00-00').'|'.mb_strtolower($menu->name)) as $menu) {
+            $date = $lastUsed[$menu->id] ?? null;
+            $suffix = $date === null
+                ? 'nefolosită'
+                : 'acum '.(int) CarbonImmutable::parse($date)->diffInDays(CarbonImmutable::today()).' zile';
+
+            $options[$menu->type][] = ['id' => (int) $menu->id, 'label' => $menu->name.' · '.$suffix];
+        }
+
+        return ['options' => $options, 'names' => $menus->pluck('name', 'id')->all()];
     }
 
     /**
@@ -91,6 +272,8 @@ class PlanificatorMeniuri extends Page
             $this->summary,
             $this->expandedWeek,
             $this->expandedDays,
+            $this->index,
+            $this->menuCatalog,
         );
     }
 
@@ -252,21 +435,33 @@ class PlanificatorMeniuri extends Page
         $status = app(PlannerWeekStatus::class)->summarize($week);
         $repetitions = $this->repetitions['by_meal'];
 
-        return $week->dailyMeals->map(function (DailyMeal $meal) use ($status, $repetitions): array {
+        $names = $this->menuCatalog['names'];
+
+        return $week->dailyMeals->map(function (DailyMeal $meal) use ($status, $repetitions, $names): array {
             $date = $meal->meal_date->toDateString();
-            $cell = fn (?int $menuId, ?string $name): ?array => $menuId === null
-                ? null
-                : ['name' => (string) $name] + $this->index->stats($menuId, $date, (int) $meal->id);
+            $editable = $this->canEditMeal($meal);
+            $pick = function (string $column, ?string $savedName) use ($meal, $editable, $names): array {
+                $id = $editable ? ($this->draft[$meal->id][$column] ?? null) : $meal->{$column};
+                $id = blank($id) ? null : (int) $id;
+
+                return [$id, $id === null ? null : ($editable ? ($names[$id] ?? $savedName) : $savedName)];
+            };
+            $cell = function (string $column, ?string $savedName) use ($pick, $meal, $date): ?array {
+                [$id, $name] = $pick($column, $savedName);
+
+                return $id === null ? null : ['name' => (string) $name] + $this->index->stats($id, $date, (int) $meal->id);
+            };
 
             return [
                 'id' => $meal->id,
                 'date' => $meal->meal_date->translatedFormat('l d.m'),
                 'is_free_day' => (bool) $meal->is_free_day,
                 'is_cooked' => (bool) $meal->is_cooked,
+                'editable' => $editable,
                 'needs_soup' => $status['days'][$meal->id]['needs_soup'] ?? false,
-                'main' => $cell($meal->menu_id, $meal->menu?->name),
-                'soup' => $cell($meal->soup_menu_id, $meal->soupMenu?->name),
-                'dessert' => $cell($meal->dessert_menu_id, $meal->dessertMenu?->name),
+                'main' => $cell('menu_id', $meal->menu?->name),
+                'soup' => $cell('soup_menu_id', $meal->soupMenu?->name),
+                'dessert' => $cell('dessert_menu_id', $meal->dessertMenu?->name),
                 'notes' => $meal->notes,
                 'warnings' => $repetitions[$meal->id] ?? [],
             ];
