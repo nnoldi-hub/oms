@@ -136,7 +136,9 @@
                                         @elseif (! $day['editable'])
                                             <div class="plan8-small">{{ ($key === 'soup' && ! $day['needs_soup']) ? '— (fără ciorbă în această zi)' : '— nealeasă' }}</div>
                                         @elseif ($key === 'soup' && ! $day['needs_soup'])
-                                            <div class="plan8-small">Ciorba se recomandă la a 2-a și a 4-a masă.</div>
+                                            <div class="plan8-small">Ciorba nu mai e cerută aici: săptămâna are deja ciorbele necesare. O poți pune oricând, în orice zi.</div>
+                                        @elseif ($key === 'soup')
+                                            <div class="plan8-small">Săptămâna mai are nevoie de o ciorbă; o poți pune în această zi sau în oricare alta.</div>
                                         @endif
                                     </div>
                                 @endforeach

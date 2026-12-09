@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\DailyMeal;
 use App\Models\MenuSuggestion;
 use App\Models\Week;
+use App\Services\MenuPlanningIndex;
 use App\Services\SuggestionNotifier;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -76,9 +77,91 @@ class MeniuEchipa extends Page
 
         return DailyMeal::query()
             ->where('week_id', (int) $this->weekFilter)
-            ->with(['menu', 'soupMenu', 'dessertMenu', 'cookingCongregation'])
+            ->with(['menu', 'soupMenu', 'dessertMenu', 'actualMenu', 'cookingCongregation'])
             ->orderBy('meal_date')
             ->get();
+    }
+
+    public function getIndexProperty(): MenuPlanningIndex
+    {
+        return new MenuPlanningIndex;
+    }
+
+    /**
+     * Ultimele mese dinaintea saptamanii afisate, in ordine cronologica.
+     *
+     * @return Collection<int, DailyMeal>
+     */
+    public function getRecentMealsProperty(): Collection
+    {
+        $first = $this->meals->first()?->meal_date;
+
+        if ($first === null) {
+            return collect();
+        }
+
+        return DailyMeal::query()
+            ->where('is_free_day', false)
+            ->whereDate('meal_date', '<', $first->toDateString())
+            ->with(['menu', 'soupMenu', 'actualMenu'])
+            ->orderByDesc('meal_date')
+            ->limit(7)
+            ->get()
+            ->reverse()
+            ->values();
+    }
+
+    /**
+     * Primele mese de dupa saptamana afisata.
+     *
+     * @return Collection<int, DailyMeal>
+     */
+    public function getUpcomingMealsProperty(): Collection
+    {
+        $last = $this->meals->last()?->meal_date;
+
+        if ($last === null) {
+            return collect();
+        }
+
+        return DailyMeal::query()
+            ->where('is_free_day', false)
+            ->whereDate('meal_date', '>', $last->toDateString())
+            ->with(['menu', 'soupMenu'])
+            ->orderBy('meal_date')
+            ->limit(5)
+            ->get();
+    }
+
+    /**
+     * Cand a mai fost servita reteta fata de ziua data si cand mai apare dupa ea.
+     *
+     * @return array{label: string, color: string, last: ?string, next: ?string}|null
+     */
+    public function dishInfo(?int $menuId, DailyMeal $meal): ?array
+    {
+        if ($menuId === null) {
+            return null;
+        }
+
+        $date = $meal->meal_date->toDateString();
+        $stats = $this->index->stats($menuId, $date, (int) $meal->id);
+        $next = null;
+
+        foreach ($this->index->usagesOf($menuId, (int) $meal->id) as $usage) {
+            if ($usage['date'] > $date) {
+                $next = $usage['date'];
+
+                break;
+            }
+        }
+
+        return [
+            'label' => $stats['label'],
+            'color' => $stats['color'],
+            'last' => $stats['last_served'] === null ? null : \Carbon\CarbonImmutable::parse($stats['last_served'])->format('d.m'),
+            'next' => $next === null ? null : \Carbon\CarbonImmutable::parse($next)->format('d.m'),
+        ];
     }
 
     /** @return Collection<int, Collection<int, MenuSuggestion>> */

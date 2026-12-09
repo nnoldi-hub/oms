@@ -7,8 +7,11 @@ use App\Models\Week;
 
 /**
  * Starea de planificare a unei saptamani (zilele libere nu se numara).
- * O zi lucratoare cere felul principal; ciorba este ceruta doar pe pozitiile
- * cu slot de ciorba (aceleasi ca in MealRotation). Desertul nu este obligatoriu.
+ * O zi lucratoare cere felul principal. Saptamana cere un numar de ciorbe
+ * (cate sloturi are MealRotation), dar congregatia le alege in orice zi: daca ciorba
+ * e pusa in alta zi decat cea implicita, ziua implicita nu mai e ceruta.
+ * Cat timp lipsesc ciorbe, se cer in zilele implicite fara ciorba, apoi in celelalte.
+ * Desertul nu este obligatoriu.
  */
 class PlannerWeekStatus
 {
@@ -30,24 +33,32 @@ class PlannerWeekStatus
             ->sortBy(fn (DailyMeal $meal): string => $meal->meal_date->toDateString().'-'.str_pad((string) $meal->id, 10, '0', STR_PAD_LEFT))
             ->values();
 
-        $required = 0;
-        $filled = 0;
+        $slots = MealRotation::SOUP_SLOTS_PER_WEEK;
+        $requiredSoups = collect($slots)->filter(fn (int $slot): bool => $slot < $meals->count())->count();
+        $soupCount = $meals->filter(fn (DailyMeal $meal): bool => $meal->soup_menu_id !== null)->count();
+        $deficit = max(0, $requiredSoups - $soupCount);
+
+        $candidates = $meals->keys()
+            ->filter(fn (int $position): bool => $meals[$position]->soup_menu_id === null)
+            ->sortBy(fn (int $position): string => (in_array($position % MealRotation::MEALS_PER_WEEK, $slots, true) ? '0' : '1').str_pad((string) $position, 4, '0', STR_PAD_LEFT))
+            ->take($deficit)
+            ->all();
+
+        $required = $meals->count() + $requiredSoups;
+        $filled = min($soupCount, $requiredSoups);
         $plannedDays = 0;
         $anyContent = false;
         $allHandled = $meals->isNotEmpty();
         $days = [];
 
         foreach ($meals as $position => $meal) {
-            $needsSoup = in_array($position % MealRotation::MEALS_PER_WEEK, MealRotation::SOUP_SLOTS_PER_WEEK, true);
+            $needsSoup = in_array($position, $candidates, true);
             $hasMain = $meal->menu_id !== null;
             $hasSoup = $meal->soup_menu_id !== null;
-            $dayRequired = 1 + ($needsSoup ? 1 : 0);
-            $dayFilled = ($hasMain ? 1 : 0) + ($needsSoup && $hasSoup ? 1 : 0);
 
-            $required += $dayRequired;
-            $filled += $dayFilled;
+            $filled += $hasMain ? 1 : 0;
 
-            $dayComplete = $dayFilled === $dayRequired;
+            $dayComplete = $hasMain && ! $needsSoup;
             $plannedDays += $dayComplete ? 1 : 0;
             $anyContent = $anyContent || $hasMain || $hasSoup || $meal->dessert_menu_id !== null;
 

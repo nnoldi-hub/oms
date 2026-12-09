@@ -108,6 +108,57 @@ class MembruEchipaTest extends TestCase
         $this->assertSame($menuId, $meal->fresh()->menu_id);
     }
 
+    public function test_team_member_sees_history_and_context_around_the_week(): void
+    {
+        $meal = $this->meal();
+        $congregation = $meal->week->cookingCongregation ?? Congregation::factory()->create(['type' => CongregationRole::COOKS]);
+        $other = Menu::factory()->create(['type' => 'main', 'name' => 'Tocanita de vita', 'ingredients' => [], 'cost_per_portion' => null]);
+
+        $before = Week::factory()->for($congregation)->create(['week_number' => 49, 'start_date' => '2026-12-07']);
+        DailyMeal::factory()->for($before)->create([
+            'meal_date' => '2026-12-07',
+            'congregation_id' => $congregation->id,
+            'menu_id' => $meal->menu_id,
+            'is_cooked' => true,
+        ]);
+
+        $after = Week::factory()->for($congregation)->create(['week_number' => 51, 'start_date' => '2026-12-21']);
+        DailyMeal::factory()->for($after)->create([
+            'meal_date' => '2026-12-21',
+            'congregation_id' => $congregation->id,
+            'menu_id' => $meal->menu_id,
+        ]);
+        DailyMeal::factory()->for($after)->create([
+            'meal_date' => '2026-12-22',
+            'congregation_id' => $congregation->id,
+            'menu_id' => $other->id,
+        ]);
+
+        Livewire::actingAs($this->member())
+            ->test(MeniuEchipa::class)
+            ->set('weekFilter', (string) $meal->week_id)
+            ->assertSee('Ce s-a gătit înainte de această săptămână')
+            ->assertSee('✓ gătit')
+            ->assertSee('Ce urmează după această săptămână')
+            ->assertSee('Tocanita de vita')
+            ->assertSee('(07.12)')
+            ->assertSee('mai apare pe 21.12');
+    }
+
+    public function test_cooked_day_shows_the_actual_dish_and_the_planned_one(): void
+    {
+        $meal = $this->meal();
+        $actual = Menu::factory()->create(['type' => 'main', 'name' => 'Mancare reala servita', 'ingredients' => [], 'cost_per_portion' => null]);
+        $meal->forceFill(['is_cooked' => true, 'actual_menu_id' => $actual->id])->saveQuietly();
+
+        Livewire::actingAs($this->member())
+            ->test(MeniuEchipa::class)
+            ->set('weekFilter', (string) $meal->week_id)
+            ->assertSee('Mancare reala servita')
+            ->assertSee('Planificat inițial: '.$meal->menu->name)
+            ->assertSee('✓ Gătit');
+    }
+
     /**
      * Baza de test (SQLite) pastreaza lista veche de roluri din migrarea initiala,
      * deci rolul se seteaza doar in memorie; pe MySQL il aplica migrarea cu ENUM.

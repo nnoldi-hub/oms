@@ -229,4 +229,48 @@ class PlanificatorMeniuriTest extends TestCase
         $this->assertGreaterThan(0, $summary['recipes_used']);
         $this->assertNotNull($summary['diversity']);
     }
+    public function test_soups_may_be_placed_on_any_days(): void
+    {
+        $week = $this->weekAt(1, 80);
+
+        foreach (range(0, 4) as $day) {
+            $attributes = ['menu_id' => Menu::factory()->create()->id];
+
+            if (in_array($day, [2, 4], true)) {
+                $attributes['soup_menu_id'] = Menu::factory()->create(['type' => 'soup'])->id;
+            }
+
+            $this->meal($week, $day, $attributes);
+        }
+
+        $summary = app(PlannerWeekStatus::class)->summarize($week->fresh('dailyMeals'));
+
+        $this->assertSame(PlannerWeekStatus::COMPLETE, $summary['status']);
+        $this->assertSame(5, $summary['planned_days']);
+        $this->assertSame(100, $summary['percent']);
+    }
+
+    public function test_missing_soup_is_requested_on_a_default_day_without_soup(): void
+    {
+        $week = $this->weekAt(1, 81);
+        $meals = [];
+
+        foreach (range(0, 4) as $day) {
+            $attributes = ['menu_id' => Menu::factory()->create()->id];
+
+            if ($day === 1) {
+                $attributes['soup_menu_id'] = Menu::factory()->create(['type' => 'soup'])->id;
+            }
+
+            $meals[$day] = $this->meal($week, $day, $attributes);
+        }
+
+        $summary = app(PlannerWeekStatus::class)->summarize($week->fresh('dailyMeals'));
+
+        $this->assertSame(PlannerWeekStatus::PARTIAL, $summary['status']);
+        $this->assertSame(4, $summary['planned_days']);
+        $this->assertTrue($summary['days'][$meals[3]->id]['needs_soup']);
+        $this->assertFalse($summary['days'][$meals[0]->id]['needs_soup']);
+        $this->assertFalse($summary['days'][$meals[1]->id]['needs_soup']);
+    }
 }
